@@ -17,7 +17,7 @@ import numpy as np
 
 # File, the length of tube in cm to suit the voice (assumed, not measured), and the note to take.
 VOICES = {
-    "soprano": ("soprano-a-straight.wav", 14.5, 523.25),
+    "soprano": ("soprano-f4-forte.wav", 14.5, 698.46),
     "alto": ("alto-a4.wav", 15.5, 263.0),
     "tenor": ("tenor-c4.wav", 17.0, 261.63),
     "baritone": ("baritone-a-straight.wav", 17.5, 130.81),
@@ -167,10 +167,9 @@ def resonances(x, rate):
     return [f for f, width in found if 200 < f < 5000 and width < 500][:4]
 
 
-# Where the measured resonances are not to be trusted, others picked by matching: of those tried,
-# they bring the tube's spectrum nearest to the recording's. The measurement misses the alto's
-# lowest. At the soprano's pitch the harmonics are too far apart to place her lowest.
-CHOSEN = {"alto": [650.0, 1064.0, 2657.0, 3636.0], "soprano": [700.0, 1523.0, 3196.0, 3748.0]}
+# The measurement misses the alto's lowest resonance. These were picked by matching: of those
+# tried, they bring the tube's spectrum nearest to the recording's.
+CHOSEN = {"alto": [650.0, 1064.0, 2657.0, 3636.0]}
 
 
 def main():

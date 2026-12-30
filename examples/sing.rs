@@ -11,7 +11,7 @@ const RATE: u32 = 48_000;
 /// Each singer's held note, tube length in cm and the areas `scripts/borrow.py` fitted.
 #[rustfmt::skip]
 const SINGERS: [(&str, u8, f64, [f64; 8]); 5] = [
-    ("soprano", 72, 14.5, [2.2, 0.9, 1.6, 1.0, 5.6, 2.0, 2.8, 3.2]),
+    ("soprano", 77, 14.5, [4.0, 1.0, 2.5, 0.9, 8.0, 4.6, 8.0, 3.5]),
     ("alto", 60, 15.5, [4.2, 0.6, 0.9, 1.5, 5.7, 8.0, 8.0, 2.9]),
     ("tenor", 60, 17.0, [4.2, 1.2, 1.1, 0.9, 5.0, 5.7, 8.0, 1.4]),
     ("baritone", 48, 17.5, [4.0, 2.0, 1.6, 1.2, 7.3, 8.0, 4.2, 2.0]),
