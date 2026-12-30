@@ -1,5 +1,5 @@
-//! SignalForge's vocal tract and what it needs, copied unchanged from
-//! <https://github.com/muratcanozdemir/signalforge> at 3e639aa.
+//! SignalForge's vocal tract and what it needs, copied from
+//! <https://github.com/muratcanozdemir/signalforge> at 3e639aa and changed here since.
 
 pub mod delay;
 pub mod fft;

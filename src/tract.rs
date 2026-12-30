@@ -89,6 +89,8 @@ const FOLDS: f64 = 0.97;
 const LIPS: f64 = 0.9;
 /// Above this, in Hz, the soft walls of a real throat soak up more and more of the sound.
 const SOFT: f64 = 3000.0;
+/// Real folds take a moment to stop the air, which dulls the buzz above about this, in Hz.
+const CLOSING: f64 = 2000.0;
 
 // ANCHOR: tube
 /// A tube of equal sections, each as long as sound travels in one sample.
@@ -168,6 +170,9 @@ pub struct Tract {
     controls: Controls<14>,
     voice: Voice,
     tube: Tube,
+    /// The buzz with its snap rounded off, and how much of the new each sample adds to it.
+    buzz: f64,
+    round: f64,
     /// What has got past the soft walls, and how much of the new each sample adds to it.
     soft: f64,
     take: f64,
@@ -206,6 +211,8 @@ impl Tract {
             ]),
             voice: Voice::new(sample_rate),
             tube: Tube::default(),
+            buzz: 0.0,
+            round: 1.0 - (-TAU * CLOSING / sample_rate).exp(),
             soft: 0.0,
             take: 1.0 - (-TAU * SOFT / sample_rate).exp(),
             areas: ah,
@@ -285,8 +292,8 @@ impl Instrument for Tract {
             self.tube.shape(&self.areas, sections);
         }
         self.clock = (self.clock + 1) % 32;
-        let buzz = self.voice.buzz();
-        self.soft += self.take * (self.tube.advance(buzz) - self.soft);
+        self.buzz += self.round * (self.voice.buzz() - self.buzz);
+        self.soft += self.take * (self.tube.advance(self.buzz) - self.soft);
         0.035 * self.controls.get(VOLUME) * self.soft
     }
 }
