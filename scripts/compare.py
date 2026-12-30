@@ -5,6 +5,7 @@
 1. its pitch and loudness drive our folds and tube
 2. its source (what is left after taking its mouth out) goes through our tube
 3. our folds, doing as in 1, go through its mouth
+4. as 1, with the tube's eight areas fitted to its resonances
 """
 import os
 import subprocess
@@ -156,10 +157,35 @@ def through(source, a, hop):
     return y[order:]
 
 
-def follow(tmp, what, rate, length, data):
+def resonances(x, rate):
+    """Up to four resonances of the held note: the sharp poles of one filter fitted to all of it."""
+    size, order = int(0.03 * rate), rate // 1000 + 4
+    bright = np.r_[x[0], x[1:] - 0.97 * x[:-1]]
+    r = 0
+    for start in range(0, len(x) - size, rate // 100):
+        f = bright[start:start + size] * np.hanning(size)
+        r = r + np.array([f[:size - k] @ f[k:] for k in range(order + 1)])
+    a = np.r_[1.0, np.zeros(order)]
+    err = r[0]
+    for m in range(1, order + 1):
+        k = -(a[:m] @ r[m:0:-1]) / err
+        a[1:m + 1] += k * a[:m][::-1]
+        err *= 1 - k * k
+    poles = [z for z in np.roots(a) if z.imag > 0]
+    found = sorted((np.angle(z) * rate / (2 * np.pi), -np.log(abs(z)) * rate / np.pi) for z in poles)
+    return [f for f, width in found if 200 < f < 5000 and width < 500][:4]
+
+
+def follow(tmp, what, rate, length, data, areas=None):
     path, out = os.path.join(tmp, "in"), os.path.join(tmp, "out")
     np.asarray(data, "<f8").tofile(path)
-    subprocess.run([os.path.join(ROOT, "target/release/examples/follow"), what, str(rate), str(length), path, out], check=True)
+    command = [os.path.join(ROOT, "target/release/examples/follow"), what, str(rate), str(length), path, out]
+    if areas is not None:
+        np.asarray(areas, "<f8").tofile(os.path.join(tmp, "areas"))
+        command.append(os.path.join(tmp, "areas"))
+    subprocess.run(command, check=True)
+    if what == "fit":
+        return np.fromfile(out + ".areas", "<f8"), np.fromfile(out + ".found", "<f8")
     lips = np.fromfile(out + ".lips", "<f8")
     flow = np.fromfile(out + ".flow", "<f8") if what == "folds" else None
     return lips, flow
@@ -185,6 +211,25 @@ def harmonics(x, rate, f0):
     return db - db.mean()
 
 
+def sing(tmp, rate, length, target, lungs, hop, areas=None):
+    """Sets the folds' tension until they sing `target`, and gives the best try."""
+    frames = len(target)
+    n = frames * hop
+    tension = np.clip(target / 146, 0.4, 7)
+    best = None
+    for _ in range(6):
+        lips, flow = follow(tmp, "folds", rate, length, np.c_[tension, lungs].ravel(), areas)
+        got = np.array([pitch(flow, rate, i * hop, target[i]) for i in range(frames)])
+        found = got > 0
+        off = np.median(np.abs(1200 * np.log2(got[found] / target[found]))) if found.any() else np.inf
+        score = (-round(found.mean(), 1), off)
+        if best is None or score < best[0]:
+            best = (score, lips, flow, found.mean(), off, tension.copy())
+        tension[found] *= (target[found] / got[found]) ** 0.8
+        tension = np.clip(tension, 0.4, 7)
+    return best
+
+
 def main():
     reference, out, voice = sys.argv[1:]
     name, length, note = VOICES[voice]
@@ -198,19 +243,10 @@ def main():
     lungs = np.clip(8 * (loud / np.median(loud)) ** 0.7, 5, 14)
     a = mouths(real, rate, frames)
     with tempfile.TemporaryDirectory() as tmp:
-        tension = np.clip(target / 146, 0.4, 7)
-        best = None
-        for _ in range(6):
-            lips, flow = follow(tmp, "folds", rate, length, np.c_[tension, lungs].ravel())
-            got = np.array([pitch(flow, rate, i * hop, target[i]) for i in range(frames)])
-            found = got > 0
-            off = np.median(np.abs(1200 * np.log2(got[found] / target[found]))) if found.any() else np.inf
-            score = (-round(found.mean(), 1), off)
-            if best is None or score < best[0]:
-                best = (score, lips, flow, found.mean(), off, tension.copy())
-            tension[found] *= (target[found] / got[found]) ** 0.8
-            tension = np.clip(tension, 0.4, 7)
-        _, lips, flow, voiced, off, tension = best
+        _, lips, flow, voiced, off, tension = sing(tmp, rate, length, target, lungs, hop)
+        wanted = resonances(real, rate)
+        areas, got = follow(tmp, "fit", rate, length, wanted)
+        _, fitted, _, fit_voiced, fit_off, _ = sing(tmp, rate, length, target, lungs, hop, areas)
         source = inverse(real, a, hop)
         theirs, _ = follow(tmp, "tube", rate, length, source)
     ours = np.r_[0.0, np.diff(flow)]
@@ -219,6 +255,7 @@ def main():
         "1-movements": matched(lips[:n], real, hop),
         "2-their-source": matched(theirs[:n], real, hop),
         "3-their-mouth": matched(through(ours[:n], a, hop), real, hop),
+        "4-fitted-tube": matched(fitted[:n], real, hop),
     }
     os.makedirs(out, exist_ok=True)
     fade = np.minimum(1, np.minimum(np.arange(frames * hop), np.arange(frames * hop)[::-1]) / (0.02 * rate))
@@ -235,6 +272,8 @@ def main():
     print(f"{voice}: {n / rate:.1f} s from {start / rate:.1f} s, {np.median(target):.0f} Hz, tube {length} cm")
     print(f"  pipeline check, their source through their mouth: error {np.abs(rebuilt - real).max():.1e}")
     print(f"  model: oscillates in {100 * voiced:.0f}% of frames, pitch off by {off:.0f} cents (median), tension {np.median(tension):.2f}")
+    print("  resonances, theirs " + " ".join(f"{f:.0f}" for f in wanted) + " Hz, fitted tube " + " ".join(f"{f:.0f}" for f in got[:len(wanted)]))
+    print("  fitted areas " + " ".join(f"{v:.1f}" for v in areas) + f" cm2; folds oscillate in {100 * fit_voiced:.0f}%, pitch off by {fit_off:.0f} cents")
     want = harmonics(takes["0-real"], rate, np.median(target))
     for label, y in list(takes.items())[1:]:
         # Each at its own pitch, so that a wrong note is not also counted as a wrong colour.
