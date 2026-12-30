@@ -86,12 +86,12 @@ def levels(x, hop, n):
 
 
 def steady(x, rate, seconds=4.0):
-    """The stretch that holds one note best, and its pitch every 10 ms."""
+    """The lowest note held, and its pitch every 10 ms."""
     hop = rate // 100
     f = np.array([pitch(x, rate, i * hop) for i in range(len(x) // hop)])
     loud = levels(x, hop, len(f))
     good = (f > 0) & (loud > 0.25 * np.percentile(loud, 90))
-    best = (0, 0)
+    runs = []
     i = 0
     while i < len(f):
         if not good[i]:
@@ -101,9 +101,12 @@ def steady(x, rate, seconds=4.0):
         while j < len(f) and good[j] and abs(12 * np.log2(f[j] / mid)) < 1.2 and j - i < int(seconds * 100):
             mid = 0.95 * mid + 0.05 * f[j]
             j += 1
-        if j - i > best[1] - best[0]:
-            best = (i, j)
-        i += max((j - i) // 4, 1)
+        runs.append((i, j))
+        i = j if j > i else i + 1
+    # The lowest note held for a second and a half: the files hold more than one. Failing that, the
+    # longest.
+    held = [r for r in runs if r[1] - r[0] >= 150]
+    best = min(held, key=lambda r: np.median(f[r[0]:r[1]])) if held else max(runs, key=lambda r: r[1] - r[0])
     i, j = best
     near = np.median(f[i:j])
     fine = np.array([pitch(x, rate, k * hop, near) for k in range(i, j)])
