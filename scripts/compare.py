@@ -14,13 +14,13 @@ import wave
 
 import numpy as np
 
-# File, and the length of tube in cm to suit the voice (assumed, not measured).
+# File, the length of tube in cm to suit the voice (assumed, not measured), and the note to take.
 VOICES = {
-    "soprano": ("soprano-a-straight.wav", 14.5),
-    "alto": ("alto-excerpt.wav", 15.5),
-    "tenor": ("tenor-a-straight.wav", 17.0),
-    "baritone": ("baritone-a-straight.wav", 17.5),
-    "bass": ("bass-a-straight.wav", 18.5),
+    "soprano": ("soprano-a-straight.wav", 14.5, 523.25),
+    "alto": ("alto-a4.wav", 15.5, 440.0),
+    "tenor": ("tenor-c4.wav", 17.0, 261.63),
+    "baritone": ("baritone-a-straight.wav", 17.5, 130.81),
+    "bass": ("bass-a-straight.wav", 18.5, 130.81),
 }
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -85,8 +85,8 @@ def levels(x, hop, n):
     return np.array([np.sqrt(np.mean(x[max(i * hop - hop, 0):i * hop + 2 * hop] ** 2)) for i in range(n)])
 
 
-def steady(x, rate, seconds=4.0):
-    """The lowest note held, and its pitch every 10 ms."""
+def steady(x, rate, note, seconds=4.0):
+    """The longest stretch on `note`, in Hz, and its pitch every 10 ms."""
     hop = rate // 100
     f = np.array([pitch(x, rate, i * hop) for i in range(len(x) // hop)])
     loud = levels(x, hop, len(f))
@@ -103,10 +103,10 @@ def steady(x, rate, seconds=4.0):
             j += 1
         runs.append((i, j))
         i = j if j > i else i + 1
-    # The lowest note held for a second and a half: the files hold more than one. Failing that, the
-    # longest.
-    held = [r for r in runs if r[1] - r[0] >= 150]
-    best = min(held, key=lambda r: np.median(f[r[0]:r[1]])) if held else max(runs, key=lambda r: r[1] - r[0])
+    near_note = [r for r in runs if abs(12 * np.log2(np.median(f[r[0]:r[1]]) / note)) < 1]
+    if not near_note:
+        raise SystemExit(f"no held note near {note} Hz")
+    best = max(near_note, key=lambda r: r[1] - r[0])
     i, j = best
     near = np.median(f[i:j])
     fine = np.array([pitch(x, rate, k * hop, near) for k in range(i, j)])
@@ -185,10 +185,10 @@ def harmonics(x, rate, f0):
 
 def main():
     reference, out, voice = sys.argv[1:]
-    name, length = VOICES[voice]
+    name, length, note = VOICES[voice]
     x, rate = load(os.path.join(reference, name))
     x = x / np.abs(x).max() * 0.7
-    start, n, target = steady(x, rate)
+    start, n, target = steady(x, rate, note)
     real = x[start:start + n]
     hop = rate // 100
     frames = n // hop
