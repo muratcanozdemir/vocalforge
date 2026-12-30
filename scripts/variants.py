@@ -100,9 +100,11 @@ def main():
     # healthy voice has.
     real_jitter, real_shimmer = cycles(real, rate, f0)
     jitter, shimmer = min(real_jitter, 0.015), min(real_shimmer, 0.06)
-    # Breath: a chosen level, clearly there. What lies between the harmonics cannot set it, since a
-    # drifting pitch fills that too.
-    amount = 0.25
+    # Breath: a chosen level, 15 dB under the voice as heard. What lies between the harmonics cannot
+    # set it, since a drifting pitch fills that too.
+    voiced = mouth(ours)
+    noise = mouth(breathy(ours, flow, 1.0)) - voiced
+    amount = 10 ** (-15 / 20) * np.sqrt(np.mean(voiced ** 2) / np.mean(noise ** 2))
     everything = softened(ours, rate, cut)
     everything = breathy(uneven(everything, rate, f0, jitter, shimmer), uneven(flow, rate, f0, jitter, 0), amount)
     takes = {
@@ -123,7 +125,7 @@ def main():
         c["save"](os.path.join(out, f"{voice}-{label}.wav"), y, rate)
         joined += [y, np.zeros(int(0.7 * rate))]
     c["save"](os.path.join(out, f"{voice}-all.wav"), np.concatenate(joined), rate)
-    print(f"{voice}: breath {amount} (chosen); uneven: period {100 * jitter:.2f}% peak {100 * shimmer:.1f}% (theirs); softer: {cut} Hz")
+    print(f"{voice}: breath 15 dB under (chosen); uneven: period {100 * jitter:.2f}% peak {100 * shimmer:.1f}% (theirs); softer: {cut} Hz")
     base = takes["1-as-before"]
     for label, y in list(takes.items())[2:]:
         diff = np.sqrt(np.mean((y - base) ** 2) / np.mean(base ** 2))
