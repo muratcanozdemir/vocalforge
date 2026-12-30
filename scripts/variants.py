@@ -2,8 +2,8 @@
 
     python3 -I scripts/variants.py REFERENCE_DIR OUT_DIR VOICE
 
-Each amount is set from the recording: breath until as much lies between the harmonics, the
-irregularity until cycles differ as much, the softening until the source is as bright.
+The irregularity and the softening are set from the recording, to make cycles differ as much and
+the source as bright. The amount of breath is chosen.
 """
 import os
 import runpy
@@ -13,16 +13,6 @@ import tempfile
 import numpy as np
 
 c = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "compare.py"))
-
-
-def between(x, rate, f0):
-    """Share of the power from 1 to 5 kHz that lies between the harmonics."""
-    size = 4096
-    power = sum(np.abs(np.fft.rfft(x[i:i + size] * np.hanning(size))) ** 2 for i in range(0, len(x) - size, size // 2))
-    f = np.fft.rfftfreq(size, 1 / rate)
-    band = (f > 1000) & (f < 5000)
-    gap = np.abs(f / f0 - np.round(f / f0)) > 0.3
-    return power[band & gap].sum() / power[band].sum()
 
 
 def cycles(x, rate, f0):
@@ -110,12 +100,9 @@ def main():
     # healthy voice has.
     real_jitter, real_shimmer = cycles(real, rate, f0)
     jitter, shimmer = min(real_jitter, 0.015), min(real_shimmer, 0.06)
-    # Breath: the level that leaves as much between the harmonics as the recording has.
-    gap = between(real, rate, pitch(real))
-    amounts = [0.0, 0.02, 0.05, 0.1, 0.18, 0.3, 0.5, 0.8, 1.2]
-    heard = lambda v: between(mouth(breathy(ours, flow, v)), rate, pitch(ours))
-    amount = min(amounts, key=lambda v: abs(np.log(heard(v) / gap)))
-
+    # Breath: a chosen level, clearly there. What lies between the harmonics cannot set it, since a
+    # drifting pitch fills that too.
+    amount = 0.25
     everything = softened(ours, rate, cut)
     everything = breathy(uneven(everything, rate, f0, jitter, shimmer), uneven(flow, rate, f0, jitter, 0), amount)
     takes = {
@@ -136,9 +123,11 @@ def main():
         c["save"](os.path.join(out, f"{voice}-{label}.wav"), y, rate)
         joined += [y, np.zeros(int(0.7 * rate))]
     c["save"](os.path.join(out, f"{voice}-all.wav"), np.concatenate(joined), rate)
-    print(f"{voice}: breath {amount} (between harmonics, theirs {gap:.3f}, without {heard(0):.3f}, with {heard(amount):.3f}); "
-          f"uneven: period {100 * jitter:.2f}% peak {100 * shimmer:.1f}% (measured {100 * real_jitter:.2f}%, {100 * real_shimmer:.1f}%); "
-          f"softer: {cut} Hz")
+    print(f"{voice}: breath {amount} (chosen); uneven: period {100 * jitter:.2f}% peak {100 * shimmer:.1f}% (theirs); softer: {cut} Hz")
+    base = takes["1-as-before"]
+    for label, y in list(takes.items())[2:]:
+        diff = np.sqrt(np.mean((y - base) ** 2) / np.mean(base ** 2))
+        print(f"  {label:<12} differs from as-before by {20 * np.log10(diff + 1e-12):.0f} dB")
 
 
 if __name__ == "__main__":
