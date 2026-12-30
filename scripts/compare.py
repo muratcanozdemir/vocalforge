@@ -221,8 +221,10 @@ def main():
     os.makedirs(out, exist_ok=True)
     fade = np.minimum(1, np.minimum(np.arange(frames * hop), np.arange(frames * hop)[::-1]) / (0.02 * rate))
     joined = []
+    # One gain for the whole set, so that the takes stay as loud as each other.
+    gain = 0.9 / max(np.abs(y).max() for y in takes.values())
     for label, y in takes.items():
-        y = y * fade
+        y = y * fade * gain
         save(os.path.join(out, f"{voice}-{label}.wav"), y, rate)
         joined += [y, np.zeros(int(0.7 * rate))]
     save(os.path.join(out, f"{voice}-all.wav"), np.concatenate(joined), rate)
