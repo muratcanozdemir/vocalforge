@@ -7,6 +7,7 @@ How a voice makes its sounds, and the techniques singers use, built from scratch
 - `doc/`: the book (mdBook source)
 - `src/`: SignalForge's vocal tract, the starting point
 - `examples/sing.rs`: writes what it sings as WAV files
+- `scripts/borrow.py`: plays a real singer's source through the tube (needs NumPy)
 
 ## Build
 
