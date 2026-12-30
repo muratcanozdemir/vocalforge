@@ -37,7 +37,9 @@ def load(path):
         at += 8 + n + (n & 1)
     ch, rate = int.from_bytes(fmt[2:4], "little"), int.from_bytes(fmt[4:8], "little")
     bits = int.from_bytes(fmt[14:16], "little")
-    if bits == 16:
+    if bits == 32:  # floating point
+        x = np.frombuffer(body, "<f4").astype(float)
+    elif bits == 16:
         x = np.frombuffer(body, "<i2") / 32768
     elif bits == 24:
         u = np.frombuffer(body, np.uint8).reshape(-1, 3).astype(np.int32)
