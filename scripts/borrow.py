@@ -4,7 +4,8 @@
     python3 -I scripts/borrow.py REFERENCE_DIR OUT_DIR
 
 The mouth is taken out of a held note by linear prediction; what is left goes through our tube.
-Writes VOICE.wav and, to compare, the same stretch of VOICE-recording.wav.
+Writes VOICE-ah.wav through the tract's "ah", VOICE-fitted.wav through a tube fitted to the
+singer's resonances and, to compare, the same stretch as VOICE-recording.wav.
 """
 import os
 import subprocess
@@ -17,7 +18,7 @@ import numpy as np
 # File, the length of tube in cm to suit the voice (assumed, not measured), and the note to take.
 VOICES = {
     "soprano": ("soprano-a-straight.wav", 14.5, 523.25),
-    "alto": ("alto-a4.wav", 15.5, 440.0),
+    "alto": ("alto-a4.wav", 15.5, 263.0),
     "tenor": ("tenor-c4.wav", 17.0, 261.63),
     "baritone": ("baritone-a-straight.wav", 17.5, 130.81),
     "bass": ("bass-a-straight.wav", 18.5, 130.81),
@@ -147,6 +148,25 @@ def inverse(x, a, hop):
     return np.array([a[min(n // hop, len(a) - 1)] @ past[n:n + order + 1][::-1] for n in range(len(x))])
 
 
+def resonances(x, rate):
+    """Up to four resonances of the held note: the sharp poles of one filter fitted to all of it."""
+    size, order = int(0.03 * rate), rate // 1000 + 4
+    bright = np.r_[x[0], x[1:] - 0.97 * x[:-1]]
+    r = 0
+    for start in range(0, len(x) - size, rate // 100):
+        f = bright[start:start + size] * np.hanning(size)
+        r = r + np.array([f[:size - k] @ f[k:] for k in range(order + 1)])
+    a = np.r_[1.0, np.zeros(order)]
+    err = r[0]
+    for m in range(1, order + 1):
+        k = -(a[:m] @ r[m:0:-1]) / err
+        a[1:m + 1] += k * a[:m][::-1]
+        err *= 1 - k * k
+    poles = [z for z in np.roots(a) if z.imag > 0]
+    found = sorted((np.angle(z) * rate / (2 * np.pi), -np.log(abs(z)) * rate / np.pi) for z in poles)
+    return [f for f, width in found if 200 < f < 5000 and width < 500][:4]
+
+
 def main():
     reference, out = sys.argv[1:]
     os.makedirs(out, exist_ok=True)
@@ -160,15 +180,19 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             into, back = os.path.join(tmp, "in"), os.path.join(tmp, "out")
             source.astype("<f8").tofile(into)
-            subprocess.run([os.path.join(ROOT, "target/release/examples/through"), str(rate), str(length), into, back], check=True)
-            ours = np.fromfile(back, "<f8")
+            command = [os.path.join(ROOT, "target/release/examples/through"), str(rate), str(length), into, back]
+            wanted = resonances(real, rate)
+            print(f"{voice}: {len(real) / rate:.1f} s, resonances " + " ".join(f"{f:.0f}" for f in wanted) + " Hz", flush=True)
+            takes = {"-recording": real}
+            for label, more in [("-ah", []), ("-fitted", [str(f) for f in wanted])]:
+                subprocess.run(command + more, check=True)
+                takes[label] = np.fromfile(back, "<f8")
         fade = np.minimum(1, np.minimum(np.arange(len(real)), np.arange(len(real))[::-1]) / (0.02 * rate))
-        # Both equally loud.
-        both = [y / np.sqrt(np.mean(y**2)) for y in (real, ours)]
-        gain = 0.9 / max(np.abs(y).max() for y in both)
-        for label, y in zip(["-recording", ""], both):
+        # All equally loud.
+        level = {k: y / np.sqrt(np.mean(y**2)) for k, y in takes.items()}
+        gain = 0.9 / max(np.abs(y).max() for y in level.values())
+        for label, y in level.items():
             save(os.path.join(out, f"{voice}{label}.wav"), y * fade * gain, rate)
-        print(f"{voice}: {len(real) / rate:.1f} s")
 
 
 if __name__ == "__main__":
