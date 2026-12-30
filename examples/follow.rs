@@ -5,7 +5,7 @@
 //! `follow tube RATE LENGTH SOURCE OUT`: puts SOURCE through the tube and writes OUT.lips.
 
 use vocalforge::folds::Folds;
-use vocalforge::tube::{SHAPES, Tube};
+use vocalforge::tube::{SHAPES, Tube, Walls};
 
 fn read(path: &str) -> std::io::Result<Vec<f64>> {
     Ok(std::fs::read(path)?
@@ -35,7 +35,11 @@ fn main() -> std::io::Result<()> {
     if what == "tube" {
         let mut tube = Tube::default();
         tube.shape(&ah, Tube::sections(length, rate));
-        let lips: Vec<f64> = input.iter().map(|&s| tube.advance(s)).collect();
+        let mut walls = Walls::new(rate);
+        let lips: Vec<f64> = input
+            .iter()
+            .map(|&s| walls.advance(tube.advance(s)))
+            .collect();
         return write(format!("{out}.lips"), &lips);
     }
     let (frames, _) = input.as_chunks::<2>();

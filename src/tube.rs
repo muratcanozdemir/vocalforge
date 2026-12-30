@@ -6,15 +6,36 @@ pub const SOUND: f64 = 35_000.0;
 /// areas in cm².
 pub const PLACES: usize = 8;
 
-/// Areas that give roughly each vowel, in the order "ee", "eh", "ah", "aw", "oo". Chosen for the
-/// sound, not measured from anybody.
+/// Areas that give roughly each vowel, in the order "ee", "eh", "ah", "aw", "oo", fitted to the
+/// resonances in SignalForge's vowel table. None is measured from anybody's throat.
 pub const SHAPES: [[f64; PLACES]; 5] = [
-    [2.0, 5.0, 7.0, 5.0, 1.5, 0.5, 0.6, 2.0],
-    [1.0, 1.5, 3.0, 4.0, 3.0, 2.5, 3.5, 4.0],
-    [1.0, 0.5, 0.7, 1.5, 3.5, 6.0, 7.0, 5.0],
-    [1.0, 0.7, 0.6, 0.9, 3.5, 7.0, 5.0, 1.0],
-    [1.5, 4.0, 4.0, 1.0, 0.6, 3.5, 5.0, 0.7],
+    [1.1, 2.3, 8.0, 5.2, 1.3, 0.5, 0.5, 3.7],
+    [1.2, 1.9, 4.6, 5.5, 3.1, 2.5, 4.2, 4.8],
+    [1.8, 0.5, 0.3, 1.7, 4.0, 7.8, 7.4, 5.4],
+    [2.0, 0.3, 0.3, 0.9, 2.3, 7.2, 4.0, 1.0],
+    [4.5, 2.1, 6.9, 1.0, 0.4, 2.5, 6.0, 0.4],
 ];
+
+/// The soft walls of a real throat soak up more and more of the sound above about 3 kHz.
+#[derive(Clone, Copy)]
+pub struct Walls {
+    soft: f64,
+    take: f64,
+}
+
+impl Walls {
+    pub fn new(sample_rate: f64) -> Self {
+        Walls {
+            soft: 0.0,
+            take: 1.0 - (-std::f64::consts::TAU * 3000.0 / sample_rate).exp(),
+        }
+    }
+
+    pub fn advance(&mut self, input: f64) -> f64 {
+        self.soft += self.take * (input - self.soft);
+        self.soft
+    }
+}
 
 /// Room for the longest tube at the highest sample rate.
 const MOST: usize = 128;
@@ -82,7 +103,9 @@ impl Tube {
         }
         self.out[n - 1] = going;
         self.back[n - 1] = returned;
-        arriving + returned
+        // The flow through the lips: what arrives, less what goes back. Fed the change in the
+        // folds' flow, this is the sound. Fed the flow itself, its change is.
+        arriving - returned
     }
 }
 // ANCHOR_END: tube

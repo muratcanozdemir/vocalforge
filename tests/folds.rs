@@ -8,7 +8,8 @@ fn pitch(larynx: Larynx, areas: &[f64; PLACES]) -> f64 {
     let mut folds = Folds::new(RATE, areas, 17.5);
     folds.larynx = larynx;
     for i in 0..24_000 {
-        if !larynx.coupled && i == 2400 {
+        // Some shapes, and open air, do not start the folds from rest.
+        if i == 2400 {
             folds.pluck();
         }
         folds.advance();

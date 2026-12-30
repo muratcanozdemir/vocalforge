@@ -5,7 +5,7 @@
 //!
 //! Units are cm, g and seconds, so pressures are in dyn/cm², 980.665 to a cm of water.
 
-use crate::tube::{PLACES, Tube};
+use crate::tube::{PLACES, Tube, Walls};
 
 const AIR: f64 = 0.001_14;
 /// A cm of water, in dyn/cm².
@@ -87,6 +87,9 @@ pub struct Folds {
     pub larynx: Larynx,
     folds: [Fold; 2],
     tube: Tube,
+    walls: Walls,
+    /// The last sample's flow through the lips.
+    lips: f64,
     /// Pressure from the lungs as it is now: it comes on over a few milliseconds.
     lungs: f64,
     /// Area of the tube where it meets the folds, in cm².
@@ -106,6 +109,8 @@ impl Folds {
             larynx: Larynx::default(),
             folds: [Fold::default(); 2],
             tube,
+            walls: Walls::new(sample_rate),
+            lips: 0.0,
             lungs: 0.0,
             entrance: areas[0],
             dt: 1.0 / (sample_rate * STEPS as f64),
@@ -166,6 +171,9 @@ impl Folds {
             going
         });
         (self.flow, self.gap) = (through, narrowest);
-        out
+        // The folds push a flow into the tube, so the sound is the change in what leaves.
+        let change = out - self.lips;
+        self.lips = out;
+        self.walls.advance(change)
     }
 }
