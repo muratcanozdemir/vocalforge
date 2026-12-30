@@ -1,0 +1,11 @@
+[book]
+title = "VocalForge"
+description = "How a voice makes its sounds, built from scratch in Rust"
+authors = ["Murat Can Ozdemir"]
+language = "en"
+src = "doc"
+
+[preprocessor.katex]
+
+[output.html]
+no-section-label = true
