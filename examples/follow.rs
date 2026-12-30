@@ -1,12 +1,13 @@
 //! Renders for `scripts/compare.py`. Files are raw 64-bit little-endian floats.
 //!
 //! `follow folds RATE LENGTH CONTROLS OUT`: CONTROLS holds (tension, lungs) every 10 ms. Writes
-//! OUT.flow (the glottal flow) and OUT.lips.
+//! OUT.flow (the glottal flow), OUT.source (its change, softened) and OUT.lips.
 //! `follow tube RATE LENGTH SOURCE OUT`: puts SOURCE through the tube and writes OUT.lips.
 //! `follow fit RATE LENGTH RESONANCES OUT`: finds the eight areas whose tube resonates nearest to
 //! RESONANCES, in Hz from the lowest. Writes OUT.areas and OUT.found.
 //!
-//! `folds` and `tube` take the areas from a file given last, or else the stock "ah".
+//! `folds` and `tube` take the areas from a file given after OUT, or else (or for "-") the stock
+//! "ah". `folds` then takes BREATH JITTER SHIMMER SOFT, all 0 if left out.
 
 use vocalforge::fft::fft;
 use vocalforge::folds::Folds;
@@ -108,7 +109,7 @@ fn main() -> std::io::Result<()> {
         write(format!("{out}.areas"), &areas)?;
         return write(format!("{out}.found"), &resonances(&areas, length, rate));
     }
-    let areas: [f64; PLACES] = match rest.first() {
+    let areas: [f64; PLACES] = match rest.first().filter(|p| *p != "-") {
         Some(path) => read(path)?.try_into().expect("eight areas"),
         None => SHAPES[2],
     };
@@ -125,7 +126,13 @@ fn main() -> std::io::Result<()> {
     let (frames, _) = input.as_chunks::<2>();
     let hop = rate / 100.0;
     let mut folds = Folds::new(rate, &areas, length);
-    let (mut flow, mut lips) = (Vec::new(), Vec::new());
+    if let [_, breath, jitter, shimmer, soft] = rest {
+        let number = |s: &String| s.parse::<f64>().expect("number");
+        let larynx = &mut folds.larynx;
+        (larynx.breath, larynx.jitter) = (number(breath), number(jitter));
+        (larynx.shimmer, larynx.soft) = (number(shimmer), number(soft));
+    }
+    let (mut flow, mut source, mut lips) = (Vec::new(), Vec::new(), Vec::new());
     // A fifth of a second to settle on the first frame, which is thrown away.
     let lead = (0.2 * rate) as usize;
     for i in 0..lead + (frames.len() as f64 * hop) as usize {
@@ -140,9 +147,11 @@ fn main() -> std::io::Result<()> {
         let out = folds.advance();
         if i >= lead {
             flow.push(folds.flow);
+            source.push(folds.source);
             lips.push(out);
         }
     }
     write(format!("{out}.flow"), &flow)?;
+    write(format!("{out}.source"), &source)?;
     write(format!("{out}.lips"), &lips)
 }
