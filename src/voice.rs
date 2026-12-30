@@ -125,6 +125,14 @@ pub fn glottis(phase: f64, step: f64, closing: f64) -> f64 {
 
 const SINGERS: usize = 8;
 
+/// How unsteady a singer is: the change of each cycle's length and strength from the next, as
+/// shares, and how far the pitch drifts, in cents.
+const JITTER: f64 = 0.005;
+const SHIMMER: f64 = 0.04;
+const DRIFT: f64 = 8.0;
+/// How far below a note a singer starts it, in cents.
+const SCOOP: f64 = 40.0;
+
 #[derive(Clone, Copy, Default)]
 struct Singer {
     note: u8,
@@ -135,6 +143,19 @@ struct Singer {
     vibrato: f64,
     /// Samples since the note began.
     age: f64,
+    /// This cycle's own length and strength, as differences from the usual.
+    jitter: f64,
+    shimmer: f64,
+    /// Three slow wanderings between about -1 and 1: of pitch, vibrato speed and vibrato depth.
+    wander: [f64; 3],
+}
+
+/// Noise between -1 and 1.
+fn random(seed: &mut u32) -> f64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 17;
+    *seed ^= *seed << 5;
+    f64::from(*seed) / f64::from(u32::MAX) * 2.0 - 1.0
 }
 
 pub struct Voice {
@@ -186,10 +207,7 @@ impl Voice {
     }
 
     fn noise(&mut self) -> f64 {
-        self.seed ^= self.seed << 13;
-        self.seed ^= self.seed >> 17;
-        self.seed ^= self.seed << 5;
-        f64::from(self.seed) / f64::from(u32::MAX) * 2.0 - 1.0
+        random(&mut self.seed)
     }
 
     // ANCHOR: sing
@@ -211,10 +229,24 @@ impl Voice {
             }
             // Vibrato comes in after the note has settled.
             let grown = ((s.age / rate - 0.25) / 0.4).clamp(0.0, 1.0);
-            s.vibrato = (s.vibrato + c.get(VIBRATO_HZ) / rate).fract();
-            let cents = grown * c.get(VIBRATO) * (TAU * s.vibrato).sin();
-            let step = frequency(s.note) * (cents / 1200.0).exp2() / rate;
-            s.phase = (s.phase + step).fract();
+            // No two swings are alike: noise slowed to a few turns a second pushes each about.
+            let slow = 1.0 - (-TAU * 1.5 / rate).exp();
+            for w in &mut s.wander {
+                *w = *w * (1.0 - slow) + random(&mut self.seed) * (1.5 * slow).sqrt();
+            }
+            let [drift, speed, depth] = s.wander;
+            s.vibrato = (s.vibrato + c.get(VIBRATO_HZ) * (1.0 + 0.12 * speed) / rate).fract();
+            let swing = c.get(VIBRATO) * (1.0 + 0.35 * depth) * (TAU * s.vibrato).sin();
+            let scoop = SCOOP * (-s.age / (0.07 * rate)).exp();
+            let cents = grown * swing + DRIFT * drift - scoop;
+            let step = frequency(s.note) * (cents / 1200.0).exp2() * (1.0 + s.jitter) / rate;
+            s.phase += step;
+            if s.phase >= 1.0 {
+                s.phase -= 1.0;
+                // A new cycle, a little longer or shorter and stronger or weaker.
+                s.jitter = JITTER * 1.7 * random(&mut self.seed);
+                s.shimmer = SHIMMER * 1.7 * random(&mut self.seed);
+            }
             s.age += 1.0;
             // Breath is heard mostly while the folds are apart.
             let open = if s.phase < OPENING + closing {
@@ -222,7 +254,7 @@ impl Voice {
             } else {
                 0.2
             };
-            sum += s.level * (glottis(s.phase, step, closing) + open * breath);
+            sum += s.level * (1.0 + s.shimmer) * (glottis(s.phase, step, closing) + open * breath);
         }
         sum
     }

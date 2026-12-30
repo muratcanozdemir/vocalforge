@@ -167,6 +167,11 @@ def resonances(x, rate):
     return [f for f, width in found if 200 < f < 5000 and width < 500][:4]
 
 
+# The measurement misses the alto's lowest resonance. This value was not measured but picked by
+# matching: of those tried, it brings the tube's spectrum nearest to the recording's.
+LOWEST = {"alto": 650.0}
+
+
 def main():
     reference, out = sys.argv[1:]
     os.makedirs(out, exist_ok=True)
@@ -181,7 +186,7 @@ def main():
             into, back = os.path.join(tmp, "in"), os.path.join(tmp, "out")
             source.astype("<f8").tofile(into)
             command = [os.path.join(ROOT, "target/release/examples/through"), str(rate), str(length), into, back]
-            wanted = resonances(real, rate)
+            wanted = ([LOWEST[voice]] if voice in LOWEST else []) + resonances(real, rate)
             print(f"{voice}: {len(real) / rate:.1f} s, resonances " + " ".join(f"{f:.0f}" for f in wanted) + " Hz", flush=True)
             takes = {"-recording": real}
             for label, more in [("-ah", []), ("-fitted", [str(f) for f in wanted])]:
