@@ -90,7 +90,7 @@ def steady(x, rate, seconds=4.0):
     hop = rate // 100
     f = np.array([pitch(x, rate, i * hop) for i in range(len(x) // hop)])
     loud = levels(x, hop, len(f))
-    good = (f > 0) & (loud > 0.25 * np.percentile(loud, 90))
+    good = (f > 0) & (loud > 0.08 * np.percentile(loud, 90))  # low notes can be quiet
     runs = []
     i = 0
     while i < len(f):
