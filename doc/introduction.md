@@ -23,6 +23,7 @@ The chapters take them apart:
 | [Ring and registers](09-ring-registers.md) | carry over an orchestra, change gear |
 | [Overtone singing](10-overtone.md) | one singer, two notes |
 | [Consonants](11-consonants.md) | pa, ta, ka, and a "t" together |
+| [The nose](12-nose.md) | hum, and tell nasal from twang |
 
 It starts where [Signalforge's voice pages](https://muratcanozdemir.github.io/signalforge/) stop.
 All the sound is Rust compiled to WebAssembly, from the

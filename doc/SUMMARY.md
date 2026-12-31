@@ -21,3 +21,4 @@
 
 - [10. Overtone singing](10-overtone.md)
 - [11. Consonants](11-consonants.md)
+- [12. The nose](12-nose.md)

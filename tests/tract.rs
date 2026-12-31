@@ -176,3 +176,24 @@ fn pursed_lips_ring_sharper() {
         depth(1.0)
     );
 }
+
+#[test]
+fn a_shut_soft_palate_changes_nothing() {
+    let answer = |open: f64| -> Vec<f64> {
+        let mut tube = Tube::default();
+        tube.shape(&SHAPES[2], 24);
+        tube.open_nose(open);
+        (0..2000)
+            .map(|i| tube.advance(f64::from(u8::from(i == 0))))
+            .collect()
+    };
+    let untouched: Vec<f64> = {
+        let mut tube = Tube::default();
+        tube.shape(&SHAPES[2], 24);
+        (0..2000)
+            .map(|i| tube.advance(f64::from(u8::from(i == 0))))
+            .collect()
+    };
+    assert_eq!(answer(0.0), untouched);
+    assert!(answer(2.0) != untouched);
+}

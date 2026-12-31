@@ -375,3 +375,44 @@ fn a_ragged_ending_takes_longer_than_one_together() {
     let (a, b) = (dying(&together), dying(&ragged));
     assert!(b > a + 0.08, "{a} {b}");
 }
+
+#[test]
+fn a_hum_is_quiet_and_dull_beside_the_vowel_it_opens_into() {
+    for who in [1, 2, 3, 4] {
+        for version in 0..3 {
+            let sound = take(which("hum"), version, who);
+            let (hum, vowel) = (part(&sound, 0.5, 1.1), part(&sound, 1.5, 2.3));
+            let under = 20.0 * (rms(vowel) / rms(hum)).log10();
+            assert!((6.0..30.0).contains(&under), "{who} {version}: {under}");
+            let bright = |s: &[f64]| band(s, 1000.0, 5000.0) - band(s, 50.0, 600.0);
+            assert!(bright(hum) < -10.0, "{who} {version}: {}", bright(hum));
+        }
+    }
+}
+
+#[test]
+fn the_nose_takes_a_bite_out_and_twang_adds_top() {
+    for who in [1, 2, 3] {
+        let f0 = frequency(SINGERS[who].1);
+        let [plain, nasal, twang] = [0, 1, 2].map(|v| {
+            let sound = take(which("nasal"), v, who);
+            part(&sound, 0.5, 2.5).to_vec()
+        });
+        // The harmonic nearest 1 kHz.
+        let hz = (1000.0 / f0).round() * f0;
+        let at = |s: &[f64]| band(s, hz - 0.4 * f0, hz + 0.4 * f0);
+        assert!(
+            at(&nasal) < at(&plain) - 4.0,
+            "{who}: {} {}",
+            at(&plain),
+            at(&nasal)
+        );
+        let top = |s: &[f64]| band(s, 2000.0, 4000.0) - band(s, 50.0, 8000.0);
+        assert!(
+            top(&twang) > top(&plain) + 6.0,
+            "{who}: {} {}",
+            top(&plain),
+            top(&twang)
+        );
+    }
+}

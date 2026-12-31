@@ -11,7 +11,7 @@ How a voice makes its sounds, and the techniques singers use, built from scratch
 - `src/`: the voice. `voice.rs` is the buzz of the folds, `tract.rs` the tube above them
 - `examples/sing.rs`: writes a tune, the five singers, their vowels and a chorale as WAV files
 - `examples/shared/technique.rs`, `examples/techniques.rs`: choir and solo techniques and overtone
-  singing and consonants, each in versions to compare, and every one of them as a WAV file
+  singing, consonants and the nose, each in versions to compare, and every one of them as a WAV file
 - `examples/pieces.rs`, `scripts/mix.py`: four short pieces for the five, and their mix
 - `scripts/borrow.py`, `examples/through.rs`: play a real singer's source through the tube, and fit
   the tube to them

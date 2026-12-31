@@ -12,7 +12,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 14] = [
+pub const TAKES: [(&str, usize, &[usize]); 16] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -27,6 +27,8 @@ pub const TAKES: [(&str, usize, &[usize]); 14] = [
     ("stops", 3, &[0, 1, 2, 3, 4]),
     ("hisses", 3, &[0, 1, 2, 3, 4]),
     ("ending", 2, &[0]),
+    ("hum", 3, &[2, 1, 3, 4]),
+    ("nasal", 3, &[2, 1, 3]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -672,6 +674,68 @@ fn ending(version: usize) -> Vec<f64> {
     )
 }
 
+/// How wide the way into the nose is in a hum, in cm², and in a nasal vowel.
+const DOWN: f64 = 2.0;
+const NASAL: f64 = 2.5;
+/// The seconds a hum lasts before the mouth opens.
+pub const MURMUR: f64 = 1.2;
+
+// ANCHOR: hum
+/// "m", "n" or "ng", and then "a": the mouth is shut at the lips, the ridge or the soft palate
+/// while the sound goes by the nose, and then opens as the nose is shut off.
+fn hum(who: usize, version: usize) -> Vec<f64> {
+    let note = SINGERS[who].1;
+    let at = [LIPS_AT, RIDGE_AT, VELUM_AT][version];
+    let mut tract = singer(who, RATE);
+    // Turned down, so that the vowel stays clear of the limiter.
+    tract.set(VOLUME, 0.15);
+    tract.pinch(Some((at, 0.001)));
+    tract.open_nose(DOWN);
+    tract.note_on(note, 0.8);
+    let mut out = Vec::new();
+    run(&mut tract, &mut out, MURMUR, |_, _| {});
+    run(&mut tract, &mut out, 1.3, |tract, t| {
+        tract.pinch(letting_go(0.05, t).map(|area| (at, area)));
+        tract.open_nose(DOWN * (1.0 - t / 0.08).max(0.0));
+    });
+    tract.note_off(note);
+    run(&mut tract, &mut out, 0.3, |_, _| {});
+    out
+}
+// ANCHOR_END: hum
+
+// ANCHOR: twang
+/// The narrow tube just above the folds, and the raised larynx, that give a voice its twang.
+pub fn twanged(who: usize) -> (Shape, f64) {
+    let (_, _, length, mut shape) = SINGERS[who];
+    shape[0] = shape[0].min(0.8);
+    shape[1] = shape[1].min(0.4);
+    (shape, length - 1.5)
+}
+// ANCHOR_END: twang
+
+/// A held "a": plain, through the nose as well, or with twang.
+fn nasal(who: usize, version: usize) -> Vec<f64> {
+    let note = SINGERS[who].1;
+    let mut tract = singer(who, RATE);
+    match version {
+        1 => tract.open_nose(NASAL),
+        2 => {
+            let (shape, length) = twanged(who);
+            set_shape(&mut tract, &shape);
+            tract.set(LENGTH, length);
+        }
+        _ => {}
+    }
+    tract.note_on(note, 0.8);
+    let mut out = Vec::new();
+    run(&mut tract, &mut out, 2.8, |_, _| {});
+    tract.note_off(note);
+    run(&mut tract, &mut out, 0.3, |_, _| {});
+    // All as strong, so that the colour is what differs.
+    at_power(out, 0.1)
+}
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -696,6 +760,8 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "overtone" => overtone(who, version),
         "stops" => syllables(who, version, true),
         "hisses" => syllables(who, version, false),
-        _ => ending(version),
+        "ending" => ending(version),
+        "hum" => hum(who, version),
+        _ => nasal(who, version),
     }
 }
