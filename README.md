@@ -11,6 +11,7 @@ How a voice makes its sounds, and the techniques singers use, built from scratch
 - `scripts/borrow.py`, `examples/through.rs`: play a real singer's source through the tube, and fit
   the tube to them
 - `scripts/vowels.py`: derives each singer's other vowels
+- `examples/glide.rs`: compares ways of moving the mouth from one vowel to the next
 - `scripts/level.py`: makes a folder of WAV files equally loud
 - `scripts/bands.py`: compares the singers' held notes with the recordings, band by band
 
