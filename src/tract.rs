@@ -89,6 +89,8 @@ const FOLDS: f64 = 0.97;
 const LIPS: f64 = 0.9;
 /// The seconds the mouth takes to cover most of the way to a new shape.
 const GLIDE: f64 = 0.09;
+/// How far each place wavers about its area, as a share: no mouth is held quite still.
+const WOBBLE: f64 = 0.22;
 /// Above this, in Hz, the soft walls of a real throat soak up more and more of the sound.
 const SOFT: f64 = 3000.0;
 /// Real folds take a moment to stop the air, which dulls the buzz above about this, in Hz.
@@ -187,6 +189,9 @@ pub struct Tract {
     left: f64,
     sung: Option<u8>,
     clock: u32,
+    /// Each place's slow wandering between about -1 and 1, and the noise that drives it.
+    wobble: [f64; PLACES],
+    seed: u32,
 }
 
 impl Tract {
@@ -223,12 +228,15 @@ impl Tract {
             left: 0.0,
             sung: None,
             clock: 0,
+            wobble: [0.0; PLACES],
+            seed: 0x9E37_79B9,
         }
     }
 
     /// Makes this the `n`th of several singers, so that no two waver alike.
     pub fn join(&mut self, n: u32) {
         self.voice.join(n);
+        self.seed = (0x9E37_79B9 ^ n.wrapping_mul(0x2545_F491)) | 1;
     }
 
     /// Moves the tune on one sample.
@@ -296,7 +304,18 @@ impl Instrument for Tract {
                 *area += (self.mouth[i] - *area) * glide;
             }
             let sections = Tube::sections(self.controls.get(LENGTH), self.sample_rate);
-            self.tube.shape(&self.areas, sections);
+            // Noise slowed to a few turns a second.
+            let slow = 1.0 - (-TAU * 3.0 * 32.0 / self.sample_rate).exp();
+            let mut shape = self.areas;
+            for (area, w) in shape.iter_mut().zip(&mut self.wobble) {
+                self.seed ^= self.seed << 13;
+                self.seed ^= self.seed >> 17;
+                self.seed ^= self.seed << 5;
+                let noise = f64::from(self.seed) / f64::from(u32::MAX) * 2.0 - 1.0;
+                *w = *w * (1.0 - slow) + noise * (1.5 * slow).sqrt();
+                *area *= (1.0 + WOBBLE * *w).max(0.5);
+            }
+            self.tube.shape(&shape, sections);
         }
         self.clock = (self.clock + 1) % 32;
         self.buzz += self.round * (self.voice.buzz() - self.buzz);

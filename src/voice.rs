@@ -130,6 +130,8 @@ const SINGERS: usize = 8;
 const JITTER: f64 = 0.005;
 const SHIMMER: f64 = 0.04;
 const DRIFT: f64 = 8.0;
+/// How far the loudness wavers, as a share.
+const SWELL: f64 = 0.35;
 /// How far below a note a singer starts it, in cents.
 const SCOOP: f64 = 40.0;
 
@@ -148,8 +150,9 @@ struct Singer {
     /// This cycle's own length and strength, as differences from the usual.
     jitter: f64,
     shimmer: f64,
-    /// Three slow wanderings between about -1 and 1: of pitch, vibrato speed and vibrato depth.
-    wander: [f64; 3],
+    /// Slow wanderings between about -1 and 1: of pitch, vibrato speed, vibrato depth and
+    /// loudness.
+    wander: [f64; 4],
 }
 
 /// Noise between -1 and 1.
@@ -245,7 +248,7 @@ impl Voice {
             for w in &mut s.wander {
                 *w = *w * (1.0 - slow) + random(&mut self.seed) * (1.5 * slow).sqrt();
             }
-            let [drift, speed, depth] = s.wander;
+            let [drift, speed, depth, swell] = s.wander;
             s.vibrato = (s.vibrato + c.get(VIBRATO_HZ) * (1.0 + 0.12 * speed) / rate).fract();
             let swing = c.get(VIBRATO) * (1.0 + 0.35 * depth) * (TAU * s.vibrato).sin();
             let scoop = SCOOP * (-s.age / (0.07 * rate)).exp();
@@ -265,7 +268,10 @@ impl Voice {
             } else {
                 0.2
             };
-            sum += s.level * (1.0 + s.shimmer) * (glottis(s.phase, step, closing) + open * breath);
+            sum += s.level
+                * (1.0 + SWELL * swell)
+                * (1.0 + s.shimmer)
+                * (glottis(s.phase, step, closing) + open * breath);
         }
         sum
     }

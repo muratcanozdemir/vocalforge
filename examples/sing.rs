@@ -95,15 +95,16 @@ fn vowels(part: usize, note: u8) -> Vec<f64> {
 }
 
 /// Holds the loudness steady through the vowels. The shapes pass very unlike amounts of sound,
-/// far more so than a singer's vowels differ, so the gain follows the level over 60 ms. The start
+/// far more so than a singer's vowels differ, so the gain follows the level over 400 ms,
+/// slowly enough to leave a singer's own wavering. The start
 /// and the end of the note, `ends` samples in all, are left to rise and fall.
 fn even(samples: Vec<f64>, ends: usize) -> Vec<f64> {
-    let half = RATE as usize * 3 / 100;
+    let half = RATE as usize / 5;
     let mut sums = vec![0.0];
     for s in &samples {
         sums.push(sums[sums.len() - 1] + s * s);
     }
-    let (first, last) = (RATE as usize / 5, ends - RATE as usize / 10);
+    let (first, last) = (2 * half, ends - half);
     samples
         .iter()
         .enumerate()
