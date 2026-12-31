@@ -102,6 +102,8 @@ const KEPT: f64 = 0.999;
 /// How much the folds and the lips turn back.
 const FOLDS: f64 = 0.97;
 const LIPS: f64 = 0.9;
+/// And how much they turn back when pursed as far as they go.
+const PURSED: f64 = 0.99;
 /// The seconds the mouth takes to cover most of the way to a new shape.
 const GLIDE: f64 = 0.09;
 /// How far each place wavers about its area, as a share: no mouth is held quite still.
@@ -120,6 +122,8 @@ pub struct Tube {
     /// Of each junction, how much of a wave is turned back.
     turned: [f64; MOST],
     last: f64,
+    /// How much more than usual the lips turn back, from 0 to 1: see [`Tube::purse`].
+    pursed: f64,
 }
 
 impl Tube {
@@ -142,12 +146,23 @@ impl Tube {
         }
     }
 
+    // ANCHOR: purse
+    /// Purses the lips, from 0, as usual, to 1: a smaller, longer opening lets less of a wave
+    /// out, so more comes back and the resonances are sharper.
+    pub fn purse(&mut self, share: f64) {
+        if share.is_finite() {
+            self.pursed = share.clamp(0.0, 1.0);
+        }
+    }
+    // ANCHOR_END: purse
+
     /// Takes what the folds push in and gives what leaves the lips, one sample on.
     pub fn advance(&mut self, input: f64) -> f64 {
         let n = self.sections;
         let arriving = self.out[n - 1];
         // The open end turns the low frequencies back, upside down, and lets the high ones out.
-        let returned = -LIPS * 0.5 * (arriving + self.last);
+        let lips = LIPS + (PURSED - LIPS) * self.pursed;
+        let returned = -lips * 0.5 * (arriving + self.last);
         self.last = arriving;
         // At the nearly closed end the returning wave joins what the folds push in.
         let mut going = input + FOLDS * self.back[0];
@@ -177,6 +192,7 @@ impl Default for Tube {
             back: [0.0; MOST],
             turned: [0.0; MOST],
             last: 0.0,
+            pursed: 0.0,
         }
     }
 }
@@ -274,6 +290,11 @@ impl Tract {
         if amount.is_finite() {
             self.loose = amount.clamp(0.0, 1.0);
         }
+    }
+
+    /// Purses the lips, as [`Tube::purse`] does.
+    pub fn purse(&mut self, share: f64) {
+        self.tube.purse(share);
     }
 
     /// Moves every note's pitch, as [`Voice::bend`] does.

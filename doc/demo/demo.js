@@ -811,6 +811,7 @@ const TAKES = {
   tuning: { id: 7, versions: ["as a piano", "pure"], who: [0], picture: "beats" },
   section: { id: 8, versions: ["one to a part", "three to a part"], who: [0], picture: "spectra" },
   breathing: { id: 9, versions: ["all breathe together", "breathe in turn"], who: [0], picture: "loudness" },
+  overtone: { id: 10, versions: ["plain drone", "whistled tune"], who: [4], picture: "spectra" },
 };
 
 const PICTURES = {
