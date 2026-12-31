@@ -95,6 +95,7 @@ The three lower voices lose between 6 and 12 dB there. The fit was asked to matc
 resonances, the lowest ones, so nothing made the tube ring where these singers ring higher up.
 Trained singers are known to gather several resonances near 3000 Hz, which helps them be heard
 over an orchestra. That may be part of what is missing, but it has not been checked here.
+[Chapter 9](09-ring-registers.md) makes such a cluster, with shapes found for that alone.
 
 ### What was chosen, not measured
 

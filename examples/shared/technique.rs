@@ -1,0 +1,475 @@
+//! What singers do on purpose, each as a short take in a few versions to compare. The book plays
+//! these, `examples/techniques.rs` writes them and `tests/technique.rs` checks them.
+
+use vocalforge::glide::{Shape, resonances, way};
+use vocalforge::instrument::{Instrument, frequency};
+use vocalforge::output::limit;
+use vocalforge::tract::{BREATH, CLOSING, EFFORT, LENGTH, PLACES, Tract, VIBRATO};
+use vocalforge::voice::Life;
+
+use super::music::{CHORALE, RATE};
+use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
+
+/// Each take's name, how many versions it has and which singers may be asked for it. The takes
+/// for the whole choir have no singer of their own.
+pub const TAKES: [(&str, usize, &[usize]); 10] = [
+    ("tone", 4, &[0, 1, 2, 3, 4]),
+    ("onset", 3, &[0, 1, 2, 3, 4]),
+    ("join", 3, &[0, 1, 2, 3, 4]),
+    ("modify", 2, &[1]),
+    ("ring", 2, &[2, 4]),
+    ("register", 4, &[1, 2]),
+    ("blend", 6, &[0]),
+    ("tuning", 2, &[0]),
+    ("section", 2, &[0]),
+    ("breathing", 2, &[0]),
+];
+
+fn samples(seconds: f64) -> usize {
+    (seconds * f64::from(RATE)).round() as usize
+}
+
+/// `seconds` of the singer, `change` called before each sample with the time.
+fn run(
+    tract: &mut Tract,
+    out: &mut Vec<f64>,
+    seconds: f64,
+    mut change: impl FnMut(&mut Tract, f64),
+) {
+    for i in 0..samples(seconds) {
+        change(tract, i as f64 / f64::from(RATE));
+        out.push(limit(tract.advance()));
+    }
+}
+
+/// A held note of three seconds: clear, breathy, soft or loud.
+fn tone(who: usize, version: usize) -> Vec<f64> {
+    let note = SINGERS[who].1;
+    let mut tract = singer(who, RATE);
+    // ANCHOR: tone
+    // Effort (how fast the folds shut), the corner above which their closing rounds the buzz
+    // off, breath, times more air, how much buzz there is, and how strong the note.
+    let (effort, corner, breath, air, voiced, force) = [
+        (0.5, 2000.0, 0.15, 1.0, 1.0, 0.8),  // clear
+        (0.1, 2000.0, 1.0, 3.0, 0.5, 0.8),   // breathy
+        (0.15, 1500.0, 0.15, 1.0, 1.0, 0.3), // soft
+        (0.9, 5000.0, 0.15, 1.0, 1.0, 1.0),  // loud
+    ][version];
+    tract.set(CLOSING, corner);
+    tract.set(EFFORT, effort);
+    tract.set(BREATH, breath);
+    tract.airy(air);
+    tract.voiced(voiced);
+    tract.note_on(note, force);
+    // ANCHOR_END: tone
+    let mut out = Vec::new();
+    run(&mut tract, &mut out, 2.8, |_, _| {});
+    tract.note_off(note);
+    run(&mut tract, &mut out, 0.3, |_, _| {});
+    // Clear and breathy are made as strong as each other, so that the colour is what differs.
+    // Soft and loud are left as they are sung.
+    if version < 2 { at_power(out, 0.1) } else { out }
+}
+
+/// The same note begun three times: balanced, breathy or hard.
+fn onset(who: usize, version: usize) -> Vec<f64> {
+    let note = SINGERS[who].1;
+    let mut tract = singer(who, RATE);
+    tract.set(VIBRATO, 0.0);
+    let mut out = Vec::new();
+    for _ in 0..3 {
+        // ANCHOR: onset
+        match version {
+            // Balanced: folds and air start together.
+            0 => tract.onset(Some(0.06)),
+            // Breathy: air first, the buzz after it.
+            1 => {
+                tract.onset(Some(0.08));
+                tract.liven(Life::Scoop, 0.0);
+                tract.airy(2.0);
+            }
+            // Hard, or "glottal": the folds are shut, and burst apart at full strength.
+            _ => {
+                tract.onset(Some(0.004));
+                tract.liven(Life::Scoop, 0.0);
+            }
+        }
+        tract.note_on(note, 0.8);
+        run(&mut tract, &mut out, 0.9, |tract, t| match version {
+            1 => {
+                let buzz = ((t - 0.2) / 0.25).clamp(0.0, 1.0);
+                tract.voiced(buzz);
+                tract.set(BREATH, 1.0 - 0.85 * buzz);
+            }
+            2 => tract.set(EFFORT, 0.5 + 0.5 * (-t / 0.08).exp()),
+            _ => {}
+        });
+        // ANCHOR_END: onset
+        tract.note_off(note);
+        run(&mut tract, &mut out, 0.5, |_, _| {});
+    }
+    out
+}
+
+/// A short phrase, its notes joined smoothly, cut short or slid between.
+fn join(who: usize, version: usize) -> Vec<f64> {
+    const PHRASE: [i8; 7] = [0, 2, 4, 5, 7, 4, 0];
+    const BEAT: f64 = 0.5;
+    let root = SINGERS[who].1 - 7;
+    let mut tract = singer(who, RATE);
+    let mut out = Vec::new();
+    // ANCHOR: join
+    if version == 1 {
+        // Staccato: each note its own, and short.
+        for step in PHRASE {
+            let note = root.strict_add_signed(step);
+            tract.onset(Some(0.02));
+            tract.note_on(note, 0.8);
+            run(&mut tract, &mut out, 0.2, |_, _| {});
+            tract.note_off(note);
+            run(&mut tract, &mut out, BEAT - 0.2, |_, _| {});
+        }
+    } else {
+        // One note held all through, its pitch moved: quickly for legato, slowly for a slide.
+        let seconds = if version == 0 { 0.015 } else { 0.11 };
+        let share = 1.0 - (-1.0 / (seconds * f64::from(RATE))).exp();
+        let mut cents = 0.0;
+        tract.note_on(root, 0.8);
+        for step in PHRASE {
+            let wanted = 100.0 * f64::from(step);
+            run(&mut tract, &mut out, BEAT, |tract, _| {
+                cents += (wanted - cents) * share;
+                tract.bend(cents);
+            });
+        }
+        tract.note_off(root);
+    }
+    // ANCHOR_END: join
+    run(&mut tract, &mut out, 0.4, |_, _| {});
+    out
+}
+
+/// The notes of the climb in [`modify`].
+pub const CLIMB: [u8; 5] = [60, 64, 67, 72, 76];
+
+// ANCHOR: modify
+/// The mouth for each note of the climb: the vowel "i" as long as its lowest resonance is above
+/// the note, and from there only as far towards "a" as it takes to stay above it.
+pub fn modified(who: usize) -> [Shape; 5] {
+    let (_, _, length, a) = SINGERS[who];
+    let road = way(&VOWEL_SHAPES[who][1], &a, length);
+    CLIMB.map(|note| {
+        *road
+            .iter()
+            .find(|shape| resonances(shape, length)[0] >= frequency(note))
+            .unwrap_or(&road[road.len() - 1])
+    })
+}
+// ANCHOR_END: modify
+
+/// Up a chord on "i", the mouth held still or opened as the pitch rises.
+fn modify(who: usize, version: usize) -> Vec<f64> {
+    let shapes = if version == 0 {
+        [VOWEL_SHAPES[who][1]; 5]
+    } else {
+        modified(who)
+    };
+    let mut tract = singer(who, RATE);
+    set_shape(&mut tract, &shapes[0]);
+    let mut out = Vec::new();
+    for (note, shape) in CLIMB.into_iter().zip(shapes) {
+        set_shape(&mut tract, &shape);
+        tract.note_on(note, 0.8);
+        run(&mut tract, &mut out, 1.0, |_, _| {});
+        tract.note_off(note);
+        run(&mut tract, &mut out, 0.1, |_, _| {});
+    }
+    run(&mut tract, &mut out, 0.3, |_, _| {});
+    out
+}
+
+fn set_shape(tract: &mut Tract, shape: &Shape) {
+    for (place, &area) in shape.iter().enumerate().take(PLACES) {
+        tract.set(place, area);
+    }
+}
+
+// ANCHOR: ring
+/// Shapes found by search for the tenor and the bass: the two lowest resonances stay where they
+/// are, so the vowel is the same, and the third and fourth are brought together near 2.7 kHz.
+pub fn ringing(who: usize) -> Shape {
+    if who == 4 {
+        [1.0, 0.9, 1.2, 0.2, 3.9, 5.4, 4.7, 1.3]
+    } else {
+        [2.9, 1.1, 1.8, 0.2, 8.0, 5.7, 6.2, 1.4]
+    }
+}
+// ANCHOR_END: ring
+
+/// A held "a" without the ring and with it.
+fn ring(who: usize, version: usize) -> Vec<f64> {
+    let (_, note, ..) = SINGERS[who];
+    let mut tract = singer(who, RATE);
+    if version == 1 {
+        set_shape(&mut tract, &ringing(who));
+    }
+    tract.note_on(note, 0.8);
+    let mut out = Vec::new();
+    run(&mut tract, &mut out, 2.8, |_, _| {});
+    tract.note_off(note);
+    run(&mut tract, &mut out, 0.3, |_, _| {});
+    // Both as strong, so that what is heard to differ is the colour.
+    at_power(out, 0.1)
+}
+
+/// The notes of the scale in [`register`].
+pub const SCALE: [i8; 8] = [0, 2, 4, 5, 7, 9, 11, 12];
+
+/// Up an octave: all in chest voice, all in head voice, flipping from one to the other half way,
+/// or going over little by little.
+fn register(who: usize, version: usize) -> Vec<f64> {
+    let root = SINGERS[who].1 - 5;
+    let mut tract = singer(who, RATE);
+    let mut out = Vec::new();
+    for (i, step) in SCALE.into_iter().enumerate() {
+        // ANCHOR: register
+        tract.head(match version {
+            0 => 0.0,
+            1 => 1.0,
+            2 => f64::from(u8::from(i >= 4)),
+            _ => ((i as f64 - 1.0) / 5.0).clamp(0.0, 1.0),
+        });
+        // ANCHOR_END: register
+        let note = root.strict_add_signed(step);
+        tract.note_on(note, 0.8);
+        run(&mut tract, &mut out, 0.55, |_, _| {});
+        tract.note_off(note);
+    }
+    run(&mut tract, &mut out, 0.4, |_, _| {});
+    out
+}
+
+/// The chords that the choir's takes are sung on, in the order of `SINGERS`, each with the pitch
+/// class of its root (C is 0).
+pub const CHORDS: [([u8; 5], u8); 4] = [
+    (CHORALE[0].0, 0),
+    (CHORALE[4].0, 5),
+    (CHORALE[1].0, 7),
+    (CHORALE[0].0, 0),
+];
+
+// ANCHOR: just
+/// How far, in cents, the pure interval above a chord's root lies from the piano's, for each of
+/// the twelve intervals. A pure fifth is 2 cents wider, a pure major third 14 cents narrower.
+const PURE: [f64; 12] = [
+    0.0, 11.7, 3.9, 15.6, -13.7, -2.0, -9.8, 2.0, 13.7, -15.6, 17.6, -11.7,
+];
+
+/// How far one singer's note in a chord is moved to be in pure tune with the root.
+pub fn pure(note: u8, root: u8) -> f64 {
+    PURE[usize::from((note + 12 - root) % 12)]
+}
+// ANCHOR_END: just
+
+/// One singer of a choir's take.
+struct Member {
+    part: usize,
+    /// Which of those singing this part, from 0.
+    seat: usize,
+    tract: Tract,
+}
+
+fn member(part: usize, seat: usize) -> Member {
+    let mut tract = singer(part, RATE);
+    // ANCHOR: section
+    // A second or third singer of a part is another person: their own wavering, a throat a little
+    // longer or shorter, a pitch a few cents off and their own lateness.
+    tract.join((part + SINGERS.len() * seat) as u32);
+    tract.set(LENGTH, SINGERS[part].2 + [0.0, 0.3, -0.3][seat]);
+    tract.bend([0.0, -8.0, 7.0][seat]);
+    // ANCHOR_END: section
+    Member { part, seat, tract }
+}
+
+/// The lines brought to the same power each, added, and the whole brought to a set power.
+fn choir(lines: Vec<Vec<f64>>) -> Vec<f64> {
+    let lines: Vec<Vec<f64>> = lines.into_iter().map(|l| at_power(l, 1.0)).collect();
+    let length = lines.iter().map(Vec::len).max().unwrap_or(0);
+    let sum = (0..length)
+        .map(|i| lines.iter().filter_map(|l| l.get(i)).sum())
+        .collect();
+    at_power(sum, 0.12)
+}
+
+/// `samples` at a root mean square of `power`, or lower if that would clip.
+fn at_power(samples: Vec<f64>, power: f64) -> Vec<f64> {
+    let rms = (samples.iter().map(|s| s * s).sum::<f64>() / samples.len() as f64).sqrt();
+    let peak = samples.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
+    let gain = if power < 1.0 {
+        (power / rms).min(0.95 / peak)
+    } else {
+        power / rms
+    };
+    samples.into_iter().map(|s| s * gain).collect()
+}
+
+/// The chords, each held for `seconds`, by `member`. `prepare` is told the chord's number.
+fn chords(
+    member: &mut Member,
+    seconds: f64,
+    mut prepare: impl FnMut(&mut Tract, usize),
+) -> Vec<f64> {
+    let Member { part, seat, tract } = member;
+    let mut out = vec![0.0; samples(LATE[*part] + 0.017 * *seat as f64)];
+    for (i, (notes, _)) in CHORDS.iter().enumerate() {
+        prepare(tract, i);
+        tract.note_on(notes[*part], 0.8);
+        run(tract, &mut out, seconds - 0.05, |_, _| {});
+        tract.note_off(notes[*part]);
+        run(tract, &mut out, 0.05, |_, _| {});
+    }
+    run(tract, &mut out, 0.4, |_, _| {});
+    out
+}
+
+/// What each singer's own habit makes of "a" when nothing is agreed: a lean towards "e", "o",
+/// nothing, "u" and "e".
+const HABIT: [Option<usize>; 5] = [Some(0), Some(2), None, Some(3), Some(0)];
+
+// ANCHOR: blend
+/// The vibrato, in cents, and how far each mouth leans its own way, for each version of the take.
+pub const BLEND: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (25.0, 0.0),
+    (60.0, 0.0),
+    (0.0, 0.8),
+    (25.0, 0.8),
+    (60.0, 0.8),
+];
+
+/// A singer's "a", leaned `share` of the way towards their habit.
+pub fn leaned(part: usize, share: f64) -> Shape {
+    let a = SINGERS[part].3;
+    let own = HABIT[part].map_or(a, |v| VOWEL_SHAPES[part][v]);
+    vocalforge::glide::between(&a, &own, share)
+}
+// ANCHOR_END: blend
+
+fn blend(version: usize) -> Vec<f64> {
+    let (vibrato, lean) = BLEND[version];
+    choir(
+        (0..SINGERS.len())
+            .map(|part| {
+                let mut m = member(part, 0);
+                set_shape(&mut m.tract, &leaned(part, lean));
+                m.tract.set(VIBRATO, vibrato);
+                chords(&mut m, 2.0, |_, _| {})
+            })
+            .collect(),
+    )
+}
+
+/// The chords as a piano tunes them, or pure. Sung straight and steady, so that the tuning is
+/// what is heard.
+fn tuning(version: usize) -> Vec<f64> {
+    choir(
+        (0..SINGERS.len())
+            .map(|part| {
+                let mut m = member(part, 0);
+                m.tract.set(VIBRATO, 0.0);
+                m.tract.loosen(0.0);
+                for life in [Life::Cycles, Life::Wander] {
+                    m.tract.liven(life, 0.0);
+                }
+                chords(&mut m, 2.5, |tract, i| {
+                    let (notes, root) = CHORDS[i];
+                    let off = if version == 1 {
+                        pure(notes[part], root)
+                    } else {
+                        0.0
+                    };
+                    tract.bend(off);
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The chords with one singer to a part, or three.
+fn section(version: usize) -> Vec<f64> {
+    let each = [1, 3][version];
+    choir(
+        (0..SINGERS.len())
+            .map(|part| {
+                let mut sum: Vec<f64> = Vec::new();
+                for seat in 0..each {
+                    let line = chords(&mut member(part, seat), 2.0, |_, _| {});
+                    sum.resize(sum.len().max(line.len()), 0.0);
+                    for (into, s) in sum.iter_mut().zip(line) {
+                        *into += s;
+                    }
+                }
+                sum
+            })
+            .collect(),
+    )
+}
+
+/// The seconds that the long chord of [`breathing`] lasts, and that a breath takes.
+pub const LONG: f64 = 10.0;
+const BREATH_TIME: f64 = 0.5;
+
+/// A chord too long for one breath, three to a part: all breathe together, or each in turn.
+fn breathing(version: usize) -> Vec<f64> {
+    choir(
+        (0..SINGERS.len() * 3)
+            .map(|n| {
+                let (part, seat) = (n / 3, n % 3);
+                let mut m = member(part, seat);
+                let note = CHORDS[0].0[part];
+                // ANCHOR: breathing
+                // When this singer stops for breath.
+                let stop = if version == 0 {
+                    LONG / 2.0
+                } else {
+                    [3.0, 5.0, 7.0][seat] + 0.3 * part as f64
+                };
+                // ANCHOR_END: breathing
+                let mut out = Vec::new();
+                m.tract.note_on(note, 0.8);
+                run(&mut m.tract, &mut out, stop, |_, _| {});
+                m.tract.note_off(note);
+                run(&mut m.tract, &mut out, BREATH_TIME, |_, _| {});
+                m.tract.note_on(note, 0.8);
+                run(&mut m.tract, &mut out, LONG - stop - BREATH_TIME, |_, _| {});
+                m.tract.note_off(note);
+                run(&mut m.tract, &mut out, 0.4, |_, _| {});
+                out
+            })
+            .collect(),
+    )
+}
+
+/// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
+pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
+    let which = which.min(TAKES.len() - 1);
+    let (name, versions, singers) = TAKES[which];
+    let version = version.min(versions - 1);
+    let who = if singers.contains(&who) {
+        who
+    } else {
+        singers[0]
+    };
+    match name {
+        "tone" => tone(who, version),
+        "onset" => onset(who, version),
+        "join" => join(who, version),
+        "modify" => modify(who, version),
+        "ring" => ring(who, version),
+        "register" => register(who, version),
+        "blend" => blend(version),
+        "tuning" => tuning(version),
+        "section" => section(version),
+        _ => breathing(version),
+    }
+}

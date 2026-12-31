@@ -1,0 +1,276 @@
+//! Each technique must do what the book says it does.
+// The singers are numbered throughout, as the takes are asked for by number.
+#![allow(clippy::needless_range_loop)]
+
+use std::f64::consts::TAU;
+
+use vocalforge::fft::fft;
+use vocalforge::glide::resonances;
+use vocalforge::instrument::{Instrument, frequency};
+use vocalforge::tract::VIBRATO;
+use vocalforge::voice::Life;
+
+#[path = "../examples/shared/singers.rs"]
+#[allow(dead_code)]
+mod singers;
+use singers::SINGERS;
+#[path = "../examples/shared/music.rs"]
+#[allow(dead_code)]
+mod music;
+#[path = "../examples/shared/technique.rs"]
+mod technique;
+use technique::{CHORDS, CLIMB, TAKES, leaned, modified, pure, ringing, take};
+
+const RATE: f64 = 48_000.0;
+
+fn which(name: &str) -> usize {
+    TAKES.iter().position(|t| t.0 == name).unwrap()
+}
+
+fn part(sound: &[f64], from: f64, to: f64) -> &[f64] {
+    &sound[(from * RATE) as usize..((to * RATE) as usize).min(sound.len())]
+}
+
+fn rms(sound: &[f64]) -> f64 {
+    (sound.iter().map(|s| s * s).sum::<f64>() / sound.len() as f64).sqrt()
+}
+
+/// The power between two frequencies, in dB.
+fn band(sound: &[f64], low: f64, high: f64) -> f64 {
+    let n = sound.len().next_power_of_two() / 2;
+    let mut re: Vec<f64> = (0..n)
+        .map(|i| sound[i] * (0.5 - 0.5 * (TAU * i as f64 / n as f64).cos()))
+        .collect();
+    let mut im = vec![0.0; n];
+    fft(&mut re, &mut im);
+    let bin = |hz: f64| (hz / RATE * n as f64) as usize;
+    let sum: f64 = (bin(low)..bin(high))
+        .map(|k| re[k] * re[k] + im[k] * im[k])
+        .sum();
+    10.0 * sum.log10()
+}
+
+/// The pitch of a stretch of sound near `hz`, from how it matches itself shifted.
+fn pitch(sound: &[f64], hz: f64) -> f64 {
+    let (low, high) = ((RATE / (hz * 1.1)) as usize, (RATE / (hz * 0.9)) as usize);
+    let off = |lag: usize| -> f64 {
+        sound
+            .windows(lag + 1)
+            .map(|w| (w[0] - w[lag]).powi(2))
+            .sum::<f64>()
+            / (sound.len() - lag) as f64
+    };
+    let best = (low..=high)
+        .min_by(|&a, &b| off(a).total_cmp(&off(b)))
+        .unwrap();
+    let (a, b, c) = (off(best - 1), off(best), off(best + 1));
+    RATE / (best as f64 + 0.5 * (a - c) / (a - 2.0 * b + c))
+}
+
+#[test]
+fn every_take_sounds_and_stays_inside_full_scale() {
+    for (which, (name, versions, who)) in TAKES.into_iter().enumerate() {
+        for &singer in who {
+            for version in 0..versions {
+                let sound = take(which, version, singer);
+                let peak = sound.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
+                assert!(peak > 0.02 && peak <= 1.0, "{name} {version}: {peak}");
+                assert!(rms(part(&sound, sound.len() as f64 / RATE - 0.05, 99.0)) < 0.02);
+            }
+        }
+    }
+}
+
+#[test]
+fn breathy_is_noisier_and_loud_is_brighter() {
+    for who in 0..5 {
+        let [clear, breathy, soft, loud] =
+            [0, 1, 2, 3].map(|v| take(which("tone"), v, who)[48_000..48_000 * 2].to_vec());
+        // Noise is what sounds between the harmonics.
+        let f0 = frequency(SINGERS[who].1);
+        let noise = |s: &[f64]| {
+            let power = |from: f64, to: f64| -> f64 {
+                (1..20)
+                    .map(|k| f64::from(k) * f0)
+                    .map(|hz| 10f64.powf(band(s, hz + from * f0, hz + to * f0) / 10.0))
+                    .sum()
+            };
+            10.0 * (power(0.35, 0.65) / power(-0.15, 0.15)).log10()
+        };
+        let (n, b) = (noise(&clear), noise(&breathy));
+        assert!(b > n + 8.0, "{who}: {n} {b}");
+        assert!(rms(&loud) > 1.5 * rms(&soft), "{who}");
+        let bright = |s: &[f64]| band(s, 2000.0, 5000.0) - band(s, 50.0, 1500.0);
+        assert!(bright(&loud) > bright(&soft) + 3.0, "{who}");
+    }
+}
+
+#[test]
+fn onsets_differ_in_how_they_begin() {
+    for who in 0..5 {
+        let [balanced, breathy, hard] = [0, 1, 2].map(|v| take(which("onset"), v, who));
+        // Loudness of the first twentieth of a second beside that of the held note.
+        let start = |s: &[f64]| rms(part(s, 0.01, 0.06)) / rms(part(s, 0.6, 0.85));
+        assert!(start(&hard) > 1.6 * start(&balanced), "{who}");
+        assert!(start(&breathy) < start(&balanced), "{who}");
+    }
+}
+
+#[test]
+fn staccato_leaves_gaps_and_legato_does_not() {
+    for who in 0..5 {
+        let [legato, staccato, slide] = [0, 1, 2].map(|v| take(which("join"), v, who));
+        let quietest = |s: &[f64]| {
+            (10..330)
+                .map(|i| rms(part(s, f64::from(i) * 0.01, f64::from(i) * 0.01 + 0.03)))
+                .fold(f64::MAX, f64::min)
+        };
+        assert!(quietest(&legato) > 5.0 * quietest(&staccato), "{who}");
+        // Just after the second note begins, the slide has not got there.
+        let root = frequency(SINGERS[who].1 - 7);
+        let soon = |s: &[f64]| 1200.0 * (pitch(part(s, 0.53, 0.58), root * 1.06) / root).log2();
+        assert!(soon(&legato) > soon(&slide) + 30.0, "{who}");
+    }
+}
+
+#[test]
+fn the_modified_vowel_keeps_its_resonance_above_the_note() {
+    let length = SINGERS[1].2;
+    let shapes = modified(1);
+    for (note, shape) in CLIMB.into_iter().zip(shapes) {
+        assert!(resonances(&shape, length)[0] >= frequency(note), "{note}");
+    }
+    // Unmodified, the top of the climb is far above it, and weaker for that.
+    let held = resonances(&singers::VOWEL_SHAPES[1][1], length)[0];
+    assert!(frequency(CLIMB[4]) > 1.5 * held, "{held}");
+    let [fixed, moved] = [0, 1].map(|v| take(which("modify"), v, 1));
+    assert!(rms(part(&moved, 4.6, 5.3)) > 1.4 * rms(part(&fixed, 4.6, 5.3)));
+}
+
+#[test]
+fn the_ring_keeps_the_vowel_and_lifts_the_top() {
+    for who in [2, 4] {
+        let (_, _, length, shape) = SINGERS[who];
+        let (plain, rung) = (
+            resonances(&shape, length),
+            resonances(&ringing(who), length),
+        );
+        for i in 0..2 {
+            assert!((rung[i] / plain[i] - 1.0).abs() < 0.03, "{who} {i}");
+        }
+        let [without, with] = [0, 1].map(|v| take(which("ring"), v, who));
+        let share = |s: &[f64]| band(s, 2400.0, 3600.0) - band(s, 50.0, 12_000.0);
+        let (a, b) = (
+            share(part(&without, 0.5, 2.5)),
+            share(part(&with, 0.5, 2.5)),
+        );
+        assert!(b > a + 5.0, "{who}: {a} {b}");
+    }
+}
+
+/// A head voice has little besides its lowest harmonic.
+#[test]
+fn head_voice_is_duller_than_chest() {
+    for who in [1, 2] {
+        let f0 = frequency(SINGERS[who].1 - 5);
+        let [chest, head, flip, _] = [0, 1, 2, 3].map(|v| take(which("register"), v, who));
+        let above = |s: &[f64]| band(s, 3.0 * f0, 8000.0) - band(s, 0.5 * f0, 1.5 * f0);
+        let first = |s: &[f64]| above(part(s, 0.1, 0.5));
+        assert!(first(&chest) > first(&head) + 8.0, "{who}");
+        // Flipping starts as the chest voice does and ends as the head voice does.
+        assert_eq!(part(&flip, 0.0, 2.0), part(&chest, 0.0, 2.0));
+    }
+}
+
+#[test]
+fn leaning_mouths_ring_apart() {
+    for who in [0, 1, 3, 4] {
+        let length = SINGERS[who].2;
+        let (a, own) = (
+            resonances(&leaned(who, 0.0), length),
+            resonances(&leaned(who, 0.8), length),
+        );
+        assert!((0..2).any(|i| (own[i] / a[i]).log2().abs() > 0.1), "{who}");
+    }
+}
+
+#[test]
+fn pure_chords_have_pure_intervals() {
+    for (notes, root) in CHORDS {
+        let tuned = notes.map(|n| frequency(n) * (pure(n, root) / 1200.0).exp2());
+        assert_eq!((notes[4] + 12 - root) % 12, 0, "the bass has the root");
+        for (hz, note) in tuned.iter().zip(notes) {
+            // Each is a simple fraction of the root: a third of 5/4 or a fifth of 3/2.
+            let octaves = (hz / tuned[4]).log2();
+            let within = (octaves - octaves.floor()).exp2();
+            assert!(
+                [1.0, 1.25, 1.5, 2.0]
+                    .iter()
+                    .any(|r| (within / r - 1.0).abs() < 2e-4),
+                "{note}: {within}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bend_moves_the_pitch() {
+    let mut tract = singers::singer(3, 48_000);
+    tract.set(VIBRATO, 0.0);
+    for life in [Life::Cycles, Life::Wander] {
+        tract.liven(life, 0.0);
+    }
+    tract.bend(-13.7);
+    tract.note_on(57, 0.8);
+    let sound: Vec<f64> = (0..48_000).map(|_| tract.advance()).collect();
+    let found = pitch(&sound[24_000..36_000], 220.0);
+    let cents = 1200.0 * (found / 220.0).log2();
+    assert!((cents + 13.7).abs() < 3.0, "{cents}");
+}
+
+#[test]
+fn breathing_in_turn_leaves_no_hole() {
+    let [together, turns] = [0, 1].map(|v| take(which("breathing"), v, 0));
+    let quietest = |s: &[f64]| {
+        (20..90)
+            .map(|i| rms(part(s, f64::from(i) * 0.1, f64::from(i) * 0.1 + 0.1)))
+            .fold(f64::MAX, f64::min)
+    };
+    assert!(quietest(&turns) > 2.5 * quietest(&together));
+}
+
+/// How much the level of a narrow band rises and falls: its spread beside its mean.
+fn beating(sound: &[f64], hz: f64) -> f64 {
+    let keep = (-TAU * 8.0 / RATE).exp();
+    let (mut re, mut im) = (0.0, 0.0);
+    // The first half second is left for the band to settle.
+    let level: Vec<f64> = sound
+        .iter()
+        .enumerate()
+        .map(|(i, x)| {
+            let at = TAU * hz * i as f64 / RATE;
+            re = keep * re + (1.0 - keep) * x * at.cos();
+            im = keep * im + (1.0 - keep) * x * at.sin();
+            f64::hypot(re, im)
+        })
+        .skip(24_000)
+        .collect();
+    let mean = level.iter().sum::<f64>() / level.len() as f64;
+    let spread = level.iter().map(|l| (l - mean).powi(2)).sum::<f64>() / level.len() as f64;
+    spread.sqrt() / mean
+}
+
+/// In the first chord, the bass's fifth harmonic meets the baritone's fourth, a major third up,
+/// and its sixth meets the tenor's fourth, a fifth up.
+#[test]
+fn pure_chords_beat_less() {
+    let [piano, pure] = [0, 1].map(|v| take(which("tuning"), v, 0));
+    for harmonic in [5.0, 6.0] {
+        let hz = harmonic * frequency(CHORDS[0].0[4]);
+        let (a, b) = (
+            beating(part(&piano, 0.0, 2.4), hz),
+            beating(part(&pure, 0.0, 2.4), hz),
+        );
+        assert!(a > 3.0 * b, "{harmonic}: {a} {b}");
+    }
+}

@@ -10,3 +10,9 @@
 - [4. What makes it sound human](04-human.md)
 - [5. Vowels](05-vowels.md)
 - [6. Singing together](06-together.md)
+
+# Technique
+
+- [7. In a choir](07-choir.md)
+- [8. With a coach](08-coaching.md)
+- [9. Ring and registers](09-ring-registers.md)

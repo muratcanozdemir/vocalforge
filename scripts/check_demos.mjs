@@ -91,27 +91,31 @@ try {
   for (const page of pages) {
     await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/${page}.html` });
     await until(page, () => run(`document.readyState === "complete" && location.pathname === "/${page}.html"`));
-    const root = `document.querySelector(".demo")`;
-    await until(`the demo on ${page}`, () => run(`${root}?.dataset.drawn === "true"`), 60000);
-    const listen = async (what) => {
-      const peak = await until(`sound from ${what} on ${page}`, () => run(`Number(${root}.dataset.peak) > 0.02 && Number(${root}.dataset.peak)`), 60000);
-      assert(peak <= 1.0001, `${page}: ${what} is louder than full scale: ${peak}`);
-      console.log(`${page}: ${what}: peak ${peak.toFixed(2)}`);
-      await run(`${root}.dataset.peak = 0`);
-    };
-    const names = await run(`[...${root}.querySelectorAll("button.play")].map((b) => b.textContent)`);
-    assert(names.length, `${page} has nothing to play`);
-    for (const [i, name] of names.entries()) {
-      const b = `${root}.querySelectorAll("button.play")[${i}]`;
-      await run(`${b}.click()`);
-      if (name.includes("Start sound")) {
-        await until("the tube to start", () => run(`${root}.dataset.ready === "true"`));
-        const key = (type) => call("Input.dispatchKeyEvent", { type, key: "a", code: "KeyA" });
-        await key("keyDown");
-        await listen(name);
-        await key("keyUp");
-      } else {
-        await listen(name);
+    const demos = `document.querySelectorAll(".demo")`;
+    await until(`the demos on ${page}`, () => run(`${demos}.length && [...${demos}].every((d) => d.dataset.drawn === "true")`), 60000);
+    const count = await run(`${demos}.length`);
+    for (let d = 0; d < count; d++) {
+      const root = `document.querySelectorAll(".demo")[${d}]`;
+      const listen = async (what) => {
+        const peak = await until(`sound from ${what} on ${page}`, () => run(`Number(${root}.dataset.peak) > 0.02 && Number(${root}.dataset.peak)`), 60000);
+        assert(peak <= 1.0001, `${page}: ${what} is louder than full scale: ${peak}`);
+        console.log(`${page}: ${what}: peak ${peak.toFixed(2)}`);
+        await run(`${root}.dataset.peak = 0`);
+      };
+      const names = await run(`[...${root}.querySelectorAll("button.play")].map((b) => b.textContent)`);
+      assert(names.length, `${page} has nothing to play`);
+      for (const [i, name] of names.entries()) {
+        const b = `${root}.querySelectorAll("button.play")[${i}]`;
+        await run(`${b}.click()`);
+        if (name.includes("Start sound")) {
+          await until("the tube to start", () => run(`${root}.dataset.ready === "true"`));
+          const key = (type) => call("Input.dispatchKeyEvent", { type, key: "a", code: "KeyA" });
+          await key("keyDown");
+          await listen(name);
+          await key("keyUp");
+        } else {
+          await listen(name);
+        }
       }
     }
     // Every picture has something in it.

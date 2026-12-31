@@ -21,6 +21,8 @@ mod music;
 mod singers;
 #[path = "../../examples/shared/sung.rs"]
 mod sung;
+#[path = "../../examples/shared/technique.rs"]
+mod technique;
 
 use music::{CHORALE, RATE, climb, fugue, grace, line, round, sing};
 use singers::{LATE, SINGERS, VOWEL_SHAPES};
@@ -232,6 +234,16 @@ const TRACE: usize = 25;
 // The mouth takes `STEPS` shapes on its way, one each sixty-fourth of a second.
 const _: () = assert!(STEPS == 8);
 
+/// A take of `examples/shared/technique.rs`: which one, which version of it and by whom.
+#[unsafe(no_mangle)]
+pub extern "C" fn technique(which: u32, version: u32, who: u32) -> u32 {
+    give(technique::take(
+        which as usize,
+        version as usize,
+        who as usize,
+    ))
+}
+
 /* What the page draws. */
 
 /// How strongly the tube answers at each frequency up to 5 kHz, in dB.
@@ -279,6 +291,30 @@ pub extern "C" fn spectrum(from: f64) -> u32 {
     fft(&mut re, &mut im);
     let top = (8000.0 / f64::from(RATE) * N as f64) as usize;
     give((0..top).map(|k| 20.0 * re[k].hypot(im[k]).max(1e-9).log10()))
+}
+
+/// The strength of each frequency up to 5 kHz over the last thing computed, in dB: `columns`
+/// windows spread over it, one after another. Replaces it.
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrogram(columns: u32) -> u32 {
+    const N: usize = 2048;
+    let columns = columns.clamp(1, 640) as usize;
+    let sound: Vec<f32> = OUT.with_borrow(|out| out.clone());
+    let top = (5000.0 / f64::from(RATE) * N as f64) as usize;
+    let mut all = Vec::with_capacity(columns * top);
+    for column in 0..columns {
+        let start = column * sound.len() / columns;
+        let mut re: Vec<f64> = (0..N)
+            .map(|i| {
+                let hann = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / N as f64).cos();
+                f64::from(sound.get(start + i).copied().unwrap_or(0.0)) * hann
+            })
+            .collect();
+        let mut im = vec![0.0; N];
+        fft(&mut re, &mut im);
+        all.extend((0..top).map(|k| 20.0 * re[k].hypot(im[k]).max(1e-9).log10()));
+    }
+    give(all)
 }
 
 /// One cycle of what the folds make: 400 numbers of the change in flow, then 400 of the flow.
