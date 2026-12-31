@@ -12,7 +12,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 10] = [
+pub const TAKES: [(&str, usize, &[usize]); 11] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -23,6 +23,7 @@ pub const TAKES: [(&str, usize, &[usize]); 10] = [
     ("tuning", 2, &[0]),
     ("section", 2, &[0]),
     ("breathing", 2, &[0]),
+    ("overtone", 2, &[4]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -450,6 +451,59 @@ fn breathing(version: usize) -> Vec<f64> {
     )
 }
 
+// ANCHOR: overtones
+/// Which harmonics of the drone can be picked out, and for each a shape, found by search on the
+/// sound itself, that brings two resonances together on it. The five shapes are alike except at
+/// a few places, so that the mouth moves little from one to the next.
+pub const OVERTONES: [(u8, Shape); 5] = [
+    (6, [0.2, 2.41, 0.22, 0.67, 7.31, 4.52, 0.2, 0.2]),
+    (8, [0.2, 3.7, 0.29, 3.89, 4.34, 3.46, 0.2, 0.2]),
+    (9, [0.29, 1.69, 0.33, 4.24, 1.64, 6.63, 0.2, 0.2]),
+    (10, [0.24, 1.52, 0.51, 3.5, 2.0, 3.56, 0.2, 0.2]),
+    (12, [0.2, 0.74, 2.29, 3.5, 3.15, 4.58, 0.2, 0.2]),
+];
+
+/// The tune, as places in [`OVERTONES`].
+pub const WHISTLED: [usize; 12] = [0, 1, 2, 3, 4, 1, 2, 3, 2, 1, 2, 0];
+
+/// The seconds before the first note of the tune, and for each note.
+pub const DRONE: f64 = 1.0;
+pub const NOTE: f64 = 0.6;
+// ANCHOR_END: overtones
+
+/// A held low note: an ordinary "a", or the mouth shaped to whistle a tune out of it.
+fn overtone(who: usize, version: usize) -> Vec<f64> {
+    let note = SINGERS[who].1;
+    let mut tract = singer(who, RATE);
+    // ANCHOR: drone
+    // Overtone singers press the folds together, which makes the high harmonics strong, and hold
+    // everything else as still as they can.
+    tract.set(EFFORT, 0.8);
+    tract.set(CLOSING, 3000.0);
+    tract.set(VIBRATO, 0.0);
+    tract.loosen(0.1);
+    tract.liven(Life::Wander, 0.3);
+    // Pressed folds let little breath through.
+    tract.set(BREATH, 0.03);
+    if version == 1 {
+        tract.purse(1.0);
+        set_shape(&mut tract, &OVERTONES[WHISTLED[0]].1);
+    }
+    tract.note_on(note, 0.8);
+    let mut out = Vec::new();
+    run(&mut tract, &mut out, DRONE, |_, _| {});
+    for at in WHISTLED {
+        if version == 1 {
+            set_shape(&mut tract, &OVERTONES[at].1);
+        }
+        run(&mut tract, &mut out, NOTE, |_, _| {});
+    }
+    // ANCHOR_END: drone
+    tract.note_off(note);
+    run(&mut tract, &mut out, 0.4, |_, _| {});
+    at_power(out, 0.1)
+}
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -470,6 +524,7 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "blend" => blend(version),
         "tuning" => tuning(version),
         "section" => section(version),
-        _ => breathing(version),
+        "breathing" => breathing(version),
+        _ => overtone(who, version),
     }
 }

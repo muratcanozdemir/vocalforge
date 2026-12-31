@@ -16,3 +16,7 @@
 - [7. In a choir](07-choir.md)
 - [8. With a coach](08-coaching.md)
 - [9. Ring and registers](09-ring-registers.md)
+
+# More voices
+
+- [10. Overtone singing](10-overtone.md)

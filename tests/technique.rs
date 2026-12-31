@@ -19,7 +19,9 @@ use singers::SINGERS;
 mod music;
 #[path = "../examples/shared/technique.rs"]
 mod technique;
-use technique::{CHORDS, CLIMB, TAKES, leaned, modified, pure, ringing, take};
+use technique::{
+    CHORDS, CLIMB, DRONE, NOTE, OVERTONES, TAKES, WHISTLED, leaned, modified, pure, ringing, take,
+};
 
 const RATE: f64 = 48_000.0;
 
@@ -272,5 +274,32 @@ fn pure_chords_beat_less() {
             beating(part(&pure, 0.0, 2.4), hz),
         );
         assert!(a > 3.0 * b, "{harmonic}: {a} {b}");
+    }
+}
+
+/// Each note of the whistled tune is one harmonic standing well above all the others from the
+/// fourth up. In the plain drone none does.
+#[test]
+fn the_mouth_picks_one_harmonic_out_of_the_drone() {
+    let f0 = frequency(SINGERS[4].1);
+    let [plain, whistled] = [0, 1].map(|v| take(which("overtone"), v, 4));
+    // How far harmonic `n` is above the strongest other, in dB.
+    let above = |sound: &[f64], n: u8| {
+        let level = |k: u8| {
+            let hz = f64::from(k) * f0;
+            band(sound, hz - 0.3 * f0, hz + 0.3 * f0)
+        };
+        let others = (4..=24).filter(|&k| k != n).map(level);
+        level(n) - others.fold(f64::MIN, f64::max)
+    };
+    for (i, at) in WHISTLED.into_iter().enumerate() {
+        let from = DRONE + i as f64 * NOTE;
+        let (n, _) = OVERTONES[at];
+        let (a, b) = (
+            above(part(&plain, from + 0.35, from + NOTE), n),
+            above(part(&whistled, from + 0.35, from + NOTE), n),
+        );
+        println!("note {i} harmonic {n}: plain {a:.1} whistled {b:.1}");
+        assert!(b > 8.0 && a < 3.0, "{i}: {a} {b}");
     }
 }

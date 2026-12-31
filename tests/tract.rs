@@ -150,3 +150,29 @@ fn folds_that_shut_faster_and_sharper_are_brighter() {
     assert!(both > faster && both > sharper);
 }
 // ANCHOR_END: brightness
+
+#[test]
+fn pursed_lips_ring_sharper() {
+    // How far the lowest peak of a plain tube stands above the dip before the next, in dB.
+    let depth = |share: f64| {
+        let mut tube = Tube::default();
+        tube.shape(&[3.0; PLACES], 24);
+        tube.purse(share);
+        let mut re: Vec<f64> = (0..N)
+            .map(|i| tube.advance(f64::from(u8::from(i == 0))))
+            .collect();
+        let mut im = vec![0.0; N];
+        fft(&mut re, &mut im);
+        let at = |hz: f64| {
+            let k = (hz / RATE * N as f64) as usize;
+            20.0 * re[k].hypot(im[k]).log10()
+        };
+        at(500.0) - at(1000.0)
+    };
+    assert!(
+        depth(1.0) > depth(0.0) + 6.0,
+        "{} {}",
+        depth(0.0),
+        depth(1.0)
+    );
+}
