@@ -224,6 +224,11 @@ impl Tract {
         }
     }
 
+    /// Makes this the `n`th of several singers, so that no two waver alike.
+    pub fn join(&mut self, n: u32) {
+        self.voice.join(n);
+    }
+
     /// Moves the tune on one sample.
     fn sing(&mut self) {
         let plays = self.controls.get(PLAYS).round() as usize;

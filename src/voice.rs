@@ -143,6 +143,8 @@ struct Singer {
     vibrato: f64,
     /// Samples since the note began.
     age: f64,
+    /// How much of the way to full voice each sample goes while the note begins.
+    attack: f64,
     /// This cycle's own length and strength, as differences from the usual.
     jitter: f64,
     shimmer: f64,
@@ -170,6 +172,8 @@ pub struct Voice {
     clock: u32,
     mouth: f64,
     seed: u32,
+    /// Where in its swing this voice's vibrato starts.
+    start: f64,
     guitar: Guitar,
 }
 
@@ -198,8 +202,15 @@ impl Voice {
             clock: 0,
             mouth: 0.0,
             seed: 0x2545_F491,
+            start: 0.0,
             guitar: Guitar::new(sample_rate),
         }
+    }
+
+    /// Makes this the `n`th of several voices, so that no two waver alike.
+    pub(crate) fn join(&mut self, n: u32) {
+        self.seed = (0x2545_F491 ^ n.wrapping_mul(0x9E37_79B9)) | 1;
+        self.start = (f64::from(n) * 0.381_966).fract();
     }
 
     fn talking(&self) -> bool {
@@ -218,11 +229,11 @@ impl Voice {
         // More effort, faster closing, more high harmonics.
         let closing = 0.3 - 0.22 * c.get(EFFORT);
         let breath = c.get(BREATH) * self.noise();
-        let (attack, release) = (1.0 / (0.04 * rate), 1.0 / (0.06 * rate));
+        let release = 1.0 / (0.06 * rate);
         let mut sum = 0.0;
         for s in self.singers.iter_mut().filter(|s| s.held || s.level > 0.0) {
             let target = if s.held { s.force } else { 0.0 };
-            s.level += (target - s.level) * if s.held { attack } else { release };
+            s.level += (target - s.level) * if s.held { s.attack } else { release };
             if !s.held && s.level < 1e-4 {
                 s.level = 0.0;
                 continue;
@@ -315,10 +326,13 @@ impl Instrument for Voice {
                 self.turn
             });
         // Each singer's vibrato starts somewhere else, so that a chord is not one voice.
-        let vibrato = (slot as f64 * 0.618_034).fract();
+        let vibrato = (slot as f64 * 0.618_034 + self.start).fract();
+        // No two notes are taken up equally fast: 70 to 130 ms.
+        let seconds = 0.1 + 0.03 * random(&mut self.seed);
+        let attack = 1.0 / (seconds * self.sample_rate);
         let s = &mut self.singers[slot];
         (s.note, s.held, s.force, s.age) = (note, true, 0.3 + 0.7 * velocity.min(1.0), 0.0);
-        s.vibrato = vibrato;
+        (s.vibrato, s.attack) = (vibrato, attack);
     }
 
     fn note_off(&mut self, note: u8) {

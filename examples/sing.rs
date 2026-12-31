@@ -59,6 +59,19 @@ const VOWEL_SHAPES: [[[f64; 8]; 4]; 5] = [
     ],
 ];
 
+/// How long after the beat each singer comes in and moves, in seconds: singers are never quite
+/// together.
+const LATE: [f64; 5] = [0.0, 0.045, 0.02, 0.065, 0.03];
+
+/// `samples` begun `part`'s lateness after the others, and as long as before.
+fn late(part: usize, mut samples: Vec<f64>) -> Vec<f64> {
+    let length = samples.len();
+    let wait = (LATE[part] * f64::from(RATE)) as usize;
+    samples.splice(0..0, std::iter::repeat_n(0.0, wait));
+    samples.truncate(length);
+    samples
+}
+
 /// One singer through "a", "e", "i", "o" and "u" on one note, without a break, as loud as `line`.
 fn vowels(part: usize, note: u8) -> Vec<f64> {
     let (_, _, length, a) = SINGERS[part];
@@ -77,7 +90,7 @@ fn vowels(part: usize, note: u8) -> Vec<f64> {
     }
     tract.note_off(note);
     samples.extend((0..RATE / 2).map(|_| tract.advance()));
-    level(even(samples, 15 * RATE as usize / 2))
+    late(part, level(even(samples, 15 * RATE as usize / 2)))
 }
 
 /// Holds the loudness steady through the vowels. The shapes pass very unlike amounts of sound,
@@ -163,7 +176,7 @@ fn line(part: usize) -> Vec<f64> {
         tract.note_off(old);
     }
     sing(&mut tract, 0.5);
-    level(samples)
+    late(part, level(samples))
 }
 
 fn wav(samples: &[f64]) -> Vec<u8> {
