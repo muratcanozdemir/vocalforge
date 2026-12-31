@@ -21,7 +21,10 @@ fn main() -> io::Result<()> {
         for &part in who {
             for version in 0..versions {
                 // A choir's take has no singer in its name.
-                let by = if matches!(name, "blend" | "tuning" | "section" | "breathing") {
+                let by = if matches!(
+                    name,
+                    "blend" | "tuning" | "section" | "breathing" | "ending"
+                ) {
                     "choir"
                 } else {
                     SINGERS[part].0

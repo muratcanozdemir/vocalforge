@@ -22,7 +22,7 @@ for (const [who, name] of ["soprano", "alto", "tenor", "baritone", "bass"].entri
 }
 
 // And every take that `examples/techniques.rs` wrote into the same folder.
-const takes = ["tone", "onset", "join", "modify", "ring", "register", "blend", "tuning", "section", "breathing", "overtone"];
+const takes = ["tone", "onset", "join", "modify", "ring", "register", "blend", "tuning", "section", "breathing", "overtone", "stops", "hisses", "ending"];
 const singers = ["soprano", "alto", "tenor", "baritone", "bass"];
 const files = readdirSync(process.argv[2]).filter((f) => takes.includes(f.split("-")[0]) && /^[a-z]+-\d-[a-z]+\.wav$/.test(f));
 assert(files.length > 50, `only ${files.length} takes: run examples/techniques.rs into the folder`);

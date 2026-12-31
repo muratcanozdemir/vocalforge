@@ -100,8 +100,7 @@ the effect in this tube, with a derived "i" (chapter 5). It is not a measurement
 - **Breath support.** There are no lungs here: the air never runs out and its pressure is not a
   thing that can be set.
 - **Posture, jaw and tongue tension.** There is no body. A tube has a shape, not a feeling.
-- **Diction.** The singers have vowels only. Consonants would need noise made at places along the
-  tube, and movements far quicker than these.
+- **Diction.** A coach listens to how words come out. Chapter 11 makes single consonants, not words.
 - **Your voice.** Nothing here listens to you.
 
 </details>

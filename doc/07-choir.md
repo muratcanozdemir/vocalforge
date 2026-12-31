@@ -108,7 +108,7 @@ alone and in a choir, with more power near 3000 Hz when alone
 ### What is missing
 
 These singers do not listen. The pure tuning is worked out from the score, where real singers find
-it by ear. There is no room, no conductor, and no consonants to place together.
+it by ear. There is no room and no conductor. Consonants have a chapter of their own (11).
 
 </details>
 

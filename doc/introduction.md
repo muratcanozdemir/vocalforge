@@ -22,6 +22,7 @@ The chapters take them apart:
 | [With a coach](08-coaching.md) | tone, onsets, legato, high vowels |
 | [Ring and registers](09-ring-registers.md) | carry over an orchestra, change gear |
 | [Overtone singing](10-overtone.md) | one singer, two notes |
+| [Consonants](11-consonants.md) | pa, ta, ka, and a "t" together |
 
 It starts where [Signalforge's voice pages](https://muratcanozdemir.github.io/signalforge/) stop.
 All the sound is Rust compiled to WebAssembly, from the
