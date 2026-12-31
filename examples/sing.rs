@@ -8,15 +8,9 @@ use dsp::tract::{LENGTH, PLAYS, Tract, VIBRATO};
 
 const RATE: u32 = 48_000;
 
-/// Each singer's held note, tube length in cm and the areas `scripts/borrow.py` fitted.
-#[rustfmt::skip]
-const SINGERS: [(&str, u8, f64, [f64; 8]); 5] = [
-    ("soprano", 77, 14.5, [4.0, 1.0, 2.5, 0.9, 8.0, 4.6, 8.0, 3.5]),
-    ("alto", 60, 15.5, [4.2, 0.6, 0.9, 1.5, 5.7, 8.0, 8.0, 2.9]),
-    ("tenor", 60, 17.0, [4.2, 1.2, 1.1, 0.9, 5.0, 5.7, 8.0, 1.4]),
-    ("baritone", 48, 17.5, [4.0, 2.0, 1.6, 1.2, 7.3, 8.0, 4.2, 2.0]),
-    ("bass", 48, 18.5, [1.3, 0.3, 0.8, 0.3, 3.2, 3.1, 4.8, 0.8]),
-];
+#[path = "shared/singers.rs"]
+mod singers;
+use singers::{LATE, SINGERS, wav};
 
 /// The shapes for "e", "i", "o" and "u" that `scripts/vowels.py` derived, in the order of
 /// `SINGERS`, which has their "a".
@@ -58,10 +52,6 @@ const VOWEL_SHAPES: [[[f64; 8]; 4]; 5] = [
         [8.0, 0.8, 4.2, 0.8, 8.0, 8.0, 0.8, 0.8],
     ],
 ];
-
-/// How long after the beat each singer comes in and moves, in seconds: singers are never quite
-/// together.
-const LATE: [f64; 5] = [0.0, 0.045, 0.02, 0.065, 0.03];
 
 /// `samples` begun `part`'s lateness after the others, and as long as before.
 fn late(part: usize, mut samples: Vec<f64>) -> Vec<f64> {
@@ -172,29 +162,6 @@ fn line(part: usize) -> Vec<f64> {
     late(part, level(samples))
 }
 
-fn wav(samples: &[f64]) -> Vec<u8> {
-    let data = samples.len() as u32 * 2;
-    let mut out = Vec::new();
-    out.extend(b"RIFF");
-    out.extend((36 + data).to_le_bytes());
-    out.extend(b"WAVEfmt ");
-    out.extend(16u32.to_le_bytes());
-    for half in [1u16, 1] {
-        out.extend(half.to_le_bytes());
-    }
-    out.extend(RATE.to_le_bytes());
-    out.extend((RATE * 2).to_le_bytes());
-    for half in [2u16, 16] {
-        out.extend(half.to_le_bytes());
-    }
-    out.extend(b"data");
-    out.extend(data.to_le_bytes());
-    for &s in samples {
-        out.extend(((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
-    }
-    out
-}
-
 fn main() -> io::Result<()> {
     let dir = PathBuf::from(env::args().nth(1).unwrap_or_else(|| "docs/audio".into()));
     fs::create_dir_all(&dir)?;
@@ -204,7 +171,7 @@ fn main() -> io::Result<()> {
         let samples: Vec<f64> = (0..(seconds * f64::from(RATE)) as usize)
             .map(|_| limit(tract.advance()))
             .collect();
-        fs::write(dir.join(format!("{name}.wav")), wav(&samples))?;
+        fs::write(dir.join(format!("{name}.wav")), wav(&samples, RATE))?;
     }
     for (name, note, length, areas) in SINGERS {
         let mut tract = Tract::new(f64::from(RATE));
@@ -222,17 +189,17 @@ fn main() -> io::Result<()> {
                 limit(tract.advance())
             })
             .collect();
-        fs::write(dir.join(format!("{name}.wav")), wav(&samples))?;
+        fs::write(dir.join(format!("{name}.wav")), wav(&samples, RATE))?;
     }
     let chorale: Vec<Vec<f64>> = (0..SINGERS.len()).map(line).collect();
-    fs::write(dir.join("choir.wav"), wav(&mix(&chorale)))?;
+    fs::write(dir.join("choir.wav"), wav(&mix(&chorale), RATE))?;
     // Each on their own held note, then all on the chorale's last chord.
     for (part, (name, note, ..)) in SINGERS.into_iter().enumerate() {
         let alone = mix(&[vowels(part, note)]);
-        fs::write(dir.join(format!("{name}-vowels.wav")), wav(&alone))?;
+        fs::write(dir.join(format!("{name}-vowels.wav")), wav(&alone, RATE))?;
     }
     let chord = CHORALE[CHORALE.len() - 1].0;
     let together: Vec<Vec<f64>> = (0..SINGERS.len()).map(|p| vowels(p, chord[p])).collect();
-    fs::write(dir.join("choir-vowels.wav"), wav(&mix(&together)))?;
+    fs::write(dir.join("choir-vowels.wav"), wav(&mix(&together), RATE))?;
     Ok(())
 }
