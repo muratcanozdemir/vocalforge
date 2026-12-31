@@ -53,11 +53,13 @@ fn cost(logs: &[f64; PLACES], wanted: &[f64], length: f64, rate: f64) -> f64 {
 
 /// Widens and narrows one place at a time, in ever smaller steps, from several starting shapes.
 fn fit(wanted: &[f64], length: f64, rate: f64) -> [f64; PLACES] {
-    let (low, high) = (0.2_f64.ln(), 8.0_f64.ln());
+    // `NARROWEST` keeps a shape from pinching further than a throat would.
+    let narrowest = env::var("NARROWEST").ok().and_then(|v| v.parse().ok());
+    let (low, high) = (narrowest.unwrap_or(0.2_f64).ln(), 8.0_f64.ln());
     let mut best = ([0.0; PLACES], f64::MAX);
     let starts = SHAPES.into_iter().chain([[3.0; PLACES]]);
     for start in starts {
-        let mut at = start.map(f64::ln);
+        let mut at = start.map(|a| f64::ln(a).clamp(low, high));
         let mut here = cost(&at, wanted, length, rate);
         let mut step = 0.6;
         while step > 0.01 {

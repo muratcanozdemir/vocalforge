@@ -13,6 +13,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The first three resonances of each vowel, in Hz.
 TABLE = {"a": (730, 1090, 2440), "e": (530, 1840, 2480), "i": (270, 2290, 3010), "o": (570, 840, 2410), "u": (300, 870, 2240)}
+# How narrow a place may get, in cm². "u" pinched as far as the fit allows sounded synthetic.
+NARROWEST = {"u": 0.8}
 # Tube length in cm, the held note in Hz and the resonances of "a" that `borrow.py` uses.
 SINGERS = {
     "soprano": (14.5, 698.5, (721, 1384, 2871, 3466)),
@@ -38,7 +40,7 @@ def main():
                 wanted = [max(f1, note), min(f2, 0.85 * f3), f3, f4]
                 if vowel == "a":
                     wanted = list(a)
-                said = subprocess.check_output([os.path.join(ROOT, "target/release/examples/through"), "48000", str(length), silent, out, *map(str, wanted)], text=True)
+                said = subprocess.check_output([os.path.join(ROOT, "target/release/examples/through"), "48000", str(length), silent, out, *map(str, wanted)], text=True, env=os.environ | {"NARROWEST": str(NARROWEST.get(vowel, 0.2))})
                 areas, got = re.findall(r"\[(.*?)\]", said)
                 off = max(abs(float(g) / w - 1) for g, w in zip(got.split(","), wanted))
                 print(f"    [{areas}], // {vowel}: wanted {[round(w) for w in wanted]}, off by up to {100 * off:.0f}%", flush=True)
