@@ -94,7 +94,8 @@ resonances alone cannot say which one a person used.
 
 ### What is simpler than the real thing
 
-The tube is straight and has no nose, tongue tip or teeth, so it makes vowels only. Its walls are
+The tube is straight and has no tongue tip or teeth. Chapter 11 pinches it to make consonants and
+chapter 12 gives it a nose; until then it makes vowels only. Its walls are
 rigid; one gentle filter above 3 kHz, outside the tube, stands in for what soft flesh soaks up.
 Length changes in steps of one section. The folds do not feel the waves that come back to them, as
 real ones do a little.
@@ -114,6 +115,6 @@ next instead.
 2. Starting uniform, narrow only the lips. Which way do the resonances move? Narrow only next to
    the folds. Which way now?
 3. Why does a tube with all its areas doubled sound the same?
-4. What would the program need to add a nose?
+4. What would the program need to add a nose? Compare your answer with chapter 12.
 
 </details>

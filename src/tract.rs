@@ -124,7 +124,34 @@ pub struct Tube {
     last: f64,
     /// How much more than usual the lips turn back, from 0 to 1: see [`Tube::purse`].
     pursed: f64,
+    nose: Nose,
 }
+
+// ANCHOR: nose
+/// The areas of the passage through the nose, from the soft palate to the nostrils, in cm².
+const NOSE: [f64; PLACES] = [2.0, 3.5, 5.0, 4.5, 3.5, 2.5, 1.5, 1.2];
+/// How far along the tube the nose branches off, and its length as a share of a 17.5 cm tube.
+const BRANCH: f64 = 0.5;
+const NOSE_LENGTH: f64 = 0.65;
+/// What is left of a wave after a section of the nose, which is narrow, folded and damp.
+const NOSE_KEPT: f64 = 0.99;
+
+/// The second tube. It is joined only while the soft palate is down.
+#[derive(Clone, Copy)]
+struct Nose {
+    /// The area of the way in, in cm²: 0 is shut.
+    open: f64,
+    out: [f64; NOSE_MOST],
+    back: [f64; NOSE_MOST],
+    last: f64,
+    /// The areas of the mouth on each side of the join.
+    mouth: [f64; 2],
+    /// How much of the lips' opening a consonant leaves, from 0 to 1.
+    lips: f64,
+}
+// ANCHOR_END: nose
+
+const NOSE_MOST: usize = 96;
 
 impl Tube {
     /// `length` in cm. The sections cannot be cut: the length is rounded to a whole number.
@@ -155,6 +182,15 @@ impl Tube {
             let (here, next) = (area(i), area(i + 1));
             self.turned[i] = (here - next) / (here + next);
         }
+        let join = section(BRANCH, self.sections).min(self.sections - 2);
+        self.nose.mouth = [area(join), area(join + 1)];
+        let last = self.sections - 1;
+        self.nose.lips = match pinch {
+            Some((point, most)) if section(point, self.sections) == last => {
+                (most / areas[PLACES - 1]).min(1.0)
+            }
+            _ => 1.0,
+        };
     }
     // ANCHOR_END: pinch
 
@@ -177,6 +213,13 @@ impl Tube {
     }
     // ANCHOR_END: purse
 
+    /// Lowers the soft palate to leave a way into the nose of an area in cm²: 0 shuts it.
+    pub fn open_nose(&mut self, area: f64) {
+        if area.is_finite() {
+            self.nose.open = area.clamp(0.0, 4.0);
+        }
+    }
+
     /// Takes what the folds push in and gives what leaves the lips, one sample on.
     pub fn advance(&mut self, input: f64) -> f64 {
         let n = self.sections;
@@ -187,7 +230,17 @@ impl Tube {
         self.last = arriving;
         // At the nearly closed end the returning wave joins what the folds push in.
         let mut going = input + FOLDS * self.back[0];
+        let join = (self.nose.open > 0.0).then(|| section(BRANCH, n).min(n - 2));
+        let mut snorted = 0.0;
         for i in 0..n - 1 {
+            if join == Some(i) {
+                let (onward, returned);
+                (onward, returned, snorted) = self.fork(self.out[i], self.back[i + 1]);
+                self.back[i] = KEPT * returned;
+                self.out[i] = going;
+                going = KEPT * onward;
+                continue;
+            }
             // At each junction some of both waves turns round and the rest goes through.
             let turn = self.turned[i] * (self.out[i] - self.back[i + 1]);
             let onward = self.out[i] + turn;
@@ -200,8 +253,47 @@ impl Tube {
         // What leaves is the flow through the lips: what arrives, less what goes back. The
         // singers' buzz already counts how lips radiate a flow, so the pressure here, which
         // counts it again, would make every vowel a thin "ee".
-        arriving - returned
+        // Sealed lips let nothing out, whatever presses on them from inside. Only a hum keeps
+        // them shut for long enough to matter.
+        let lips = if join.is_some() { self.nose.lips } else { 1.0 };
+        (arriving - returned) * lips + snorted
     }
+
+    // ANCHOR: fork
+    /// Where the tube forks. The three ways share one pressure, which each wave coming in adds to
+    /// in proportion to the area it comes through, and each way takes away that pressure less
+    /// what it brought. Also moves the waves in the nose on, and gives what leaves the nostrils.
+    fn fork(&mut self, from_folds: f64, from_lips: f64) -> (f64, f64, f64) {
+        let count = ((self.sections as f64 * NOSE_LENGTH).round() as usize).clamp(2, NOSE_MOST);
+        let nose = &mut self.nose;
+        let area = |i: usize| {
+            let at = i as f64 / (count - 1) as f64 * (PLACES - 1) as f64;
+            let below = (at as usize).min(PLACES - 2);
+            NOSE[below] + (at - below as f64) * (NOSE[below + 1] - NOSE[below])
+        };
+        let ways = [nose.mouth[0], nose.mouth[1], nose.open];
+        let brought = [from_folds, from_lips, nose.back[0]];
+        let pressure =
+            2.0 * (0..3).map(|i| ways[i] * brought[i]).sum::<f64>() / ways.iter().sum::<f64>();
+        let arriving = nose.out[count - 1];
+        let returned = -LIPS * 0.5 * (arriving + nose.last);
+        nose.last = arriving;
+        let mut going = pressure - nose.back[0];
+        for i in 0..count - 1 {
+            let (here, next) = (area(i), area(i + 1));
+            let turn = (here - next) / (here + next) * (nose.out[i] - nose.back[i + 1]);
+            let onward = nose.out[i] + turn;
+            nose.back[i] = NOSE_KEPT * (nose.back[i + 1] + turn);
+            nose.out[i] = going;
+            going = NOSE_KEPT * onward;
+        }
+        nose.out[count - 1] = going;
+        nose.back[count - 1] = returned;
+        // The nostrils are smaller than the mouth, and so let less out for the same pressure.
+        let out = (arriving - returned) * NOSE[PLACES - 1] / 4.0;
+        (pressure - from_lips, pressure - from_folds, out)
+    }
+    // ANCHOR_END: fork
 }
 // ANCHOR_END: tube
 
@@ -219,6 +311,14 @@ impl Default for Tube {
             turned: [0.0; MOST],
             last: 0.0,
             pursed: 0.0,
+            nose: Nose {
+                open: 0.0,
+                out: [0.0; NOSE_MOST],
+                back: [0.0; NOSE_MOST],
+                last: 0.0,
+                mouth: [1.0; 2],
+                lips: 1.0,
+            },
         }
     }
 }
@@ -357,6 +457,11 @@ impl Tract {
             let hz = hz.clamp(20.0, 0.45 * self.sample_rate);
             self.colour = band(hz, sharp.clamp(0.1, 20.0), self.sample_rate);
         }
+    }
+
+    /// Opens the way into the nose, as [`Tube::open_nose`] does.
+    pub fn open_nose(&mut self, area: f64) {
+        self.tube.open_nose(area);
     }
 
     /// Purses the lips, as [`Tube::purse`] does.

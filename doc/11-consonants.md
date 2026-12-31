@@ -89,7 +89,8 @@ seconds by which each singer misses the beat in the second take:
 
 ### What is missing
 
-There are six consonants here and no words. Voiced ones ("b", "z"), nasals ("m", "n") and the
+There are six consonants here and no words; "m", "n" and "ng" are in the next chapter. Voiced
+ones ("b", "z") and the
 gliding "l", "r", "w" and "y" are not made. Real mouths shut and open with a tongue, lips and jaw
 that each move at their own speed; here one number opens.
 
