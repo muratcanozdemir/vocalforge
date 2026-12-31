@@ -72,48 +72,38 @@ fn late(part: usize, mut samples: Vec<f64>) -> Vec<f64> {
     samples
 }
 
-/// One singer through "a", "e", "i", "o" and "u" on one note, without a break, as loud as `line`.
+/// One singer through "a", "e", "i", "o" and "u" on one note, without a break, at the same power
+/// as `line`. Each vowel is sung from start to end by the same voice, and one fades into the next:
+/// a mouth slid from one fitted shape to another passes through shapes whose resonances sweep.
 fn vowels(part: usize, note: u8) -> Vec<f64> {
     let (_, _, length, a) = SINGERS[part];
-    let mut tract = Tract::new(f64::from(RATE));
-    tract.join(part as u32);
-    tract.set(LENGTH, length);
-    tract.set(VIBRATO, 25.0);
-    let mut samples = Vec::new();
-    for (i, areas) in [a].into_iter().chain(VOWEL_SHAPES[part]).enumerate() {
+    let span = 3 * RATE as usize / 2;
+    let (end, fade) = (5 * span, RATE as usize / 8);
+    let mut mix = vec![0.0; end + RATE as usize / 2];
+    for (v, areas) in [a].into_iter().chain(VOWEL_SHAPES[part]).enumerate() {
+        let mut tract = Tract::new(f64::from(RATE));
+        tract.join(part as u32);
+        tract.set(LENGTH, length);
+        tract.set(VIBRATO, 25.0);
         for (place, area) in areas.into_iter().enumerate() {
             tract.set(place, area);
         }
-        if i == 0 {
-            tract.note_on(note, 0.8);
+        tract.note_on(note, 0.8);
+        let mut samples: Vec<f64> = (0..end).map(|_| tract.advance()).collect();
+        tract.note_off(note);
+        samples.extend((end..mix.len()).map(|_| tract.advance()));
+        // The shapes pass very unlike amounts of sound, far more so than a singer's vowels do.
+        let own = &samples[v * span + span / 5..(v + 1) * span];
+        let gain = (own.len() as f64 / own.iter().map(|s| s * s).sum::<f64>()).sqrt();
+        for (i, (into, s)) in mix.iter_mut().zip(samples).enumerate() {
+            // Up as this vowel begins and down as the next does.
+            let ramp = |at: usize| ((i as f64 - at as f64) / fade as f64 + 0.5).clamp(0.0, 1.0);
+            let up = if v == 0 { 1.0 } else { ramp(v * span) };
+            let down = if v == 4 { 0.0 } else { ramp((v + 1) * span) };
+            *into += s * gain * (up - down);
         }
-        samples.extend((0..3 * RATE / 2).map(|_| tract.advance()));
     }
-    tract.note_off(note);
-    samples.extend((0..RATE / 2).map(|_| tract.advance()));
-    late(part, level(even(samples, 15 * RATE as usize / 2)))
-}
-
-/// Holds the loudness steady through the vowels. The shapes pass very unlike amounts of sound,
-/// far more so than a singer's vowels differ, so the gain follows the level over 400 ms,
-/// slowly enough to leave a singer's own wavering. The start
-/// and the end of the note, `ends` samples in all, are left to rise and fall.
-fn even(samples: Vec<f64>, ends: usize) -> Vec<f64> {
-    let half = RATE as usize / 5;
-    let mut sums = vec![0.0];
-    for s in &samples {
-        sums.push(sums[sums.len() - 1] + s * s);
-    }
-    let (first, last) = (2 * half, ends - half);
-    samples
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let at = i.clamp(first, last);
-            let power = (sums[at + half] - sums[at - half]) / (2 * half) as f64;
-            s / power.sqrt()
-        })
-        .collect()
+    late(part, mix)
 }
 
 /// At the same power as every other singer.
