@@ -20,8 +20,8 @@ mod music;
 #[path = "../examples/shared/technique.rs"]
 mod technique;
 use technique::{
-    BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, TAKES, WHISTLED, leaned, modified,
-    pure, ringing, take,
+    AFTER, BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, TAKES, WHISTLED, leaned,
+    modified, pure, ringing, take,
 };
 
 const RATE: f64 = 48_000.0;
@@ -415,4 +415,17 @@ fn the_nose_takes_a_bite_out_and_twang_adds_top() {
             top(&twang)
         );
     }
+}
+
+#[test]
+fn a_room_goes_on_ringing_after_the_singers_stop() {
+    let [none, practice, church] = [0, 1, 2].map(|v| take(which("room"), v, 0));
+    // A second after the last chord, beside the chords themselves.
+    let after = |s: &[f64]| {
+        let stopped = s.len() as f64 / RATE - AFTER;
+        20.0 * (rms(part(s, stopped + 0.5, stopped + 0.9)) / rms(part(s, 1.0, stopped - 1.0)))
+            .log10()
+    };
+    let (a, b, c) = (after(&none), after(&practice), after(&church));
+    assert!(c > -30.0 && c > b + 20.0 && b >= a, "{a} {b} {c}");
 }

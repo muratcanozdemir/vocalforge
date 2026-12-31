@@ -65,7 +65,8 @@ The chorale is older and simpler, and gives each singer equal power.
 
 ### What is missing
 
-The five stand in no room: nothing echoes, and all are at the same spot. They do not listen to one
+The five stand in no room here: nothing echoes, and all are at the same spot. [Chapter
+13](13-room.md) gives them walls. They do not listen to one
 another. Real singers bend their tuning towards a chord and match their vowels and timing as they
 go; these keep to equal temperament and to their own lines whatever the others do. [Chapter
 7](07-choir.md) does some of that from the score.

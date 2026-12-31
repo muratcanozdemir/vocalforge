@@ -4,6 +4,7 @@
 use vocalforge::glide::{Shape, resonances, way};
 use vocalforge::instrument::{Instrument, frequency};
 use vocalforge::output::limit;
+use vocalforge::room::{CHURCH, PRACTICE, Room};
 use vocalforge::tract::{BREATH, CLOSING, EFFORT, LENGTH, PLACES, Tract, VIBRATO, VOLUME};
 use vocalforge::voice::Life;
 
@@ -12,7 +13,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 16] = [
+pub const TAKES: [(&str, usize, &[usize]); 17] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -29,6 +30,7 @@ pub const TAKES: [(&str, usize, &[usize]); 16] = [
     ("ending", 2, &[0]),
     ("hum", 3, &[2, 1, 3, 4]),
     ("nasal", 3, &[2, 1, 3]),
+    ("room", 3, &[0]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -736,6 +738,28 @@ fn nasal(who: usize, version: usize) -> Vec<f64> {
     at_power(out, 0.1)
 }
 
+/// The seconds that each chord of [`room`] lasts, and that the room is listened to after.
+pub const CHORD: f64 = 1.4;
+pub const AFTER: f64 = 2.6;
+
+// ANCHOR: room
+/// The choir's chords with no room, in a practice room or in a church: the same singing, then the
+/// walls' answer to it.
+fn room(version: usize) -> Vec<f64> {
+    let mut sung = choir(
+        (0..SINGERS.len())
+            .map(|part| chords(&mut member(part, 0), CHORD, |_, _| {}))
+            .collect(),
+    );
+    sung.resize(sung.len() + samples(AFTER), 0.0);
+    if version > 0 {
+        let mut walls = Room::new([PRACTICE, CHURCH][version - 1], f64::from(RATE));
+        sung = sung.into_iter().map(|s| walls.advance(s)).collect();
+    }
+    at_power(sung, 0.1)
+}
+// ANCHOR_END: room
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -762,6 +786,7 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "hisses" => syllables(who, version, false),
         "ending" => ending(version),
         "hum" => hum(who, version),
-        _ => nasal(who, version),
+        "nasal" => nasal(who, version),
+        _ => room(version),
     }
 }
