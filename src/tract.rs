@@ -1,0 +1,338 @@
+//! The vocal tract as a tube in short sections, after Kelly and Lochbaum (1962). Waves run both
+//! ways along it and are partly turned back wherever its width changes. Its resonances are not
+//! set anywhere: they follow from its shape.
+
+use std::f64::consts::TAU;
+
+use crate::instrument::{Controls, Instrument};
+use crate::voice::{self, Voice};
+
+/// The speed of sound in warm, moist air, in cm a second.
+pub const SOUND: f64 = 35_000.0;
+/// Widths are set at this many places, from the folds to the lips. Controls 0 to 7 are their
+/// areas in cm².
+pub const PLACES: usize = 8;
+pub const LENGTH: usize = 8;
+pub const EFFORT: usize = 9;
+pub const VIBRATO: usize = 10;
+pub const BREATH: usize = 11;
+pub const VOLUME: usize = 12;
+/// What it sings by itself, numbered from 1. 0 leaves it to the keys.
+pub const PLAYS: usize = 13;
+
+// ANCHOR: vowels
+/// The first three resonances of five vowels, in Hz: the averages for men that Peterson and
+/// Barney measured in 1952. In order: "ee", "eh", "ah", "aw", "oo".
+pub const VOWELS: [[f64; 3]; 5] = [
+    [270.0, 2290.0, 3010.0],
+    [530.0, 1840.0, 2480.0],
+    [730.0, 1090.0, 2440.0],
+    [570.0, 840.0, 2410.0],
+    [300.0, 870.0, 2240.0],
+];
+// ANCHOR_END: vowels
+
+// ANCHOR: shapes
+/// Areas that give roughly each vowel, in the same order, fitted to the resonances in [`VOWELS`]. None is measured from anybody's throat.
+pub const SHAPES: [[f64; PLACES]; 5] = [
+    [1.1, 2.3, 8.0, 5.2, 1.3, 0.5, 0.5, 3.7],
+    [1.2, 1.9, 4.6, 5.5, 3.1, 2.5, 4.2, 4.8],
+    [1.8, 0.5, 0.3, 1.7, 4.0, 7.8, 7.4, 5.4],
+    [2.0, 0.3, 0.3, 0.9, 2.3, 7.2, 4.0, 1.0],
+    [4.5, 2.1, 6.9, 1.0, 0.4, 2.5, 6.0, 0.4],
+];
+// ANCHOR_END: shapes
+
+/// A syllable: its note, the vowel in [`SHAPES`] and its length in beats.
+type Sung = (u8, usize, f64);
+const EE: usize = 0;
+const EH: usize = 1;
+const AH: usize = 2;
+const AW: usize = 3;
+const OO: usize = 4;
+
+/// The opening of Harry Dacre's *Daisy Bell* (1892), and the five vowels up and down a chord,
+/// each with the seconds in its beat.
+const TUNES: [(f64, &[Sung]); 2] = [
+    (
+        0.36,
+        &[
+            (62, EH, 3.0),
+            (59, EE, 3.0),
+            (55, EH, 3.0),
+            (50, EE, 3.0),
+            (52, EE, 1.0),
+            (54, EE, 1.0),
+            (55, AW, 1.0),
+            (52, AH, 2.0),
+            (55, EH, 1.0),
+            (50, OO, 6.0),
+            (57, AH, 3.0),
+            (62, AH, 3.0),
+            (59, EH, 3.0),
+            (55, EE, 3.0),
+            (52, AW, 1.0),
+            (54, AW, 1.0),
+            (55, EH, 1.0),
+            (57, AH, 2.0),
+            (59, AH, 1.0),
+            (57, OO, 6.0),
+        ],
+    ),
+    (
+        0.5,
+        &[
+            (48, EE, 1.0),
+            (52, EH, 1.0),
+            (55, AH, 1.0),
+            (60, AW, 1.0),
+            (55, OO, 1.0),
+            (52, AH, 1.0),
+            (48, OO, 3.0),
+        ],
+    ),
+];
+
+/// Room for the longest tube at the highest sample rate.
+const MOST: usize = 128;
+/// What is left of a wave after a section.
+const KEPT: f64 = 0.999;
+/// How much the folds and the lips turn back.
+const FOLDS: f64 = 0.97;
+const LIPS: f64 = 0.9;
+/// The seconds the mouth takes to cover most of the way to a new shape.
+const GLIDE: f64 = 0.09;
+/// How far each place wavers about its area, as a share: no mouth is held quite still.
+const WOBBLE: f64 = 0.22;
+/// Above this, in Hz, the soft walls of a real throat soak up more and more of the sound.
+const SOFT: f64 = 3000.0;
+/// Real folds take a moment to stop the air, which dulls the buzz above about this, in Hz.
+const CLOSING: f64 = 2000.0;
+
+// ANCHOR: tube
+/// A tube of equal sections, each as long as sound travels in one sample.
+#[derive(Clone, Copy)]
+pub struct Tube {
+    sections: usize,
+    /// The wave going to the lips and the wave coming back, in each section.
+    out: [f64; MOST],
+    back: [f64; MOST],
+    /// Of each junction, how much of a wave is turned back.
+    turned: [f64; MOST],
+    last: f64,
+}
+
+impl Tube {
+    /// `length` in cm. The sections cannot be cut: the length is rounded to a whole number.
+    pub fn sections(length: f64, sample_rate: f64) -> usize {
+        ((length * sample_rate / SOUND).round() as usize).clamp(2, MOST)
+    }
+
+    /// Shapes the tube from areas at places spaced evenly from the folds to the lips.
+    pub fn shape(&mut self, areas: &[f64; PLACES], sections: usize) {
+        self.sections = sections.clamp(2, MOST);
+        let area = |i: usize| {
+            let at = i as f64 / (self.sections - 1) as f64 * (PLACES - 1) as f64;
+            let below = (at as usize).min(PLACES - 2);
+            areas[below] + (at - below as f64) * (areas[below + 1] - areas[below])
+        };
+        for i in 0..self.sections - 1 {
+            let (here, next) = (area(i), area(i + 1));
+            self.turned[i] = (here - next) / (here + next);
+        }
+    }
+
+    /// Takes what the folds push in and gives what leaves the lips, one sample on.
+    pub fn advance(&mut self, input: f64) -> f64 {
+        let n = self.sections;
+        let arriving = self.out[n - 1];
+        // The open end turns the low frequencies back, upside down, and lets the high ones out.
+        let returned = -LIPS * 0.5 * (arriving + self.last);
+        self.last = arriving;
+        // At the nearly closed end the returning wave joins what the folds push in.
+        let mut going = input + FOLDS * self.back[0];
+        for i in 0..n - 1 {
+            // At each junction some of both waves turns round and the rest goes through.
+            let turn = self.turned[i] * (self.out[i] - self.back[i + 1]);
+            let onward = self.out[i] + turn;
+            self.back[i] = KEPT * (self.back[i + 1] + turn);
+            self.out[i] = going;
+            going = KEPT * onward;
+        }
+        self.out[n - 1] = going;
+        self.back[n - 1] = returned;
+        // What leaves is the flow through the lips: what arrives, less what goes back. The
+        // singers' buzz already counts how lips radiate a flow, so the pressure here, which
+        // counts it again, would make every vowel a thin "ee".
+        arriving - returned
+    }
+}
+// ANCHOR_END: tube
+
+impl Default for Tube {
+    fn default() -> Self {
+        Tube {
+            sections: 2,
+            out: [0.0; MOST],
+            back: [0.0; MOST],
+            turned: [0.0; MOST],
+            last: 0.0,
+        }
+    }
+}
+
+/// Singers with a tube for a mouth.
+pub struct Tract {
+    sample_rate: f64,
+    controls: Controls<14>,
+    voice: Voice,
+    tube: Tube,
+    /// The buzz with its snap rounded off, and how much of the new each sample adds to it.
+    buzz: f64,
+    round: f64,
+    /// What has got past the soft walls, and how much of the new each sample adds to it.
+    soft: f64,
+    take: f64,
+    /// The areas now: they glide to where the controls put them.
+    areas: [f64; PLACES],
+    /// Where they are gliding to: the controls' areas, or the vowel a tune is on.
+    mouth: [f64; PLACES],
+    /// The syllable a tune comes to next, the samples left of this one, and the note sounding.
+    next: usize,
+    left: f64,
+    sung: Option<u8>,
+    clock: u32,
+    /// Each place's slow wandering between about -1 and 1, and the noise that drives it.
+    wobble: [f64; PLACES],
+    seed: u32,
+}
+
+impl Tract {
+    pub fn new(sample_rate: f64) -> Self {
+        let ah = SHAPES[2];
+        let place = |i: usize| (0.2, 8.0, ah[i]);
+        Tract {
+            sample_rate,
+            controls: Controls::new([
+                place(0),
+                place(1),
+                place(2),
+                place(3),
+                place(4),
+                place(5),
+                place(6),
+                place(7),
+                (13.0, 20.0, 17.5), // length, cm
+                (0.0, 1.0, 0.5),    // effort
+                (0.0, 100.0, 40.0), // vibrato, cents
+                (0.0, 1.0, 0.15),   // breath
+                (0.0, 1.0, 0.6),    // volume
+                (0.0, 2.0, 0.0),    // plays
+            ]),
+            voice: Voice::new(sample_rate),
+            tube: Tube::default(),
+            buzz: 0.0,
+            round: 1.0 - (-TAU * CLOSING / sample_rate).exp(),
+            soft: 0.0,
+            take: 1.0 - (-TAU * SOFT / sample_rate).exp(),
+            areas: ah,
+            mouth: ah,
+            next: 0,
+            left: 0.0,
+            sung: None,
+            clock: 0,
+            wobble: [0.0; PLACES],
+            seed: 0x9E37_79B9,
+        }
+    }
+
+    /// Makes this the `n`th of several singers, so that no two waver alike.
+    pub fn join(&mut self, n: u32) {
+        self.voice.join(n);
+        self.seed = (0x9E37_79B9 ^ n.wrapping_mul(0x2545_F491)) | 1;
+    }
+
+    /// Moves the tune on one sample.
+    fn sing(&mut self) {
+        let plays = self.controls.get(PLAYS).round() as usize;
+        let Some(&(beat, tune)) = plays.checked_sub(1).and_then(|i| TUNES.get(i)) else {
+            return;
+        };
+        if self.left <= 0.0 {
+            let (note, vowel, beats) = tune[self.next % tune.len()];
+            self.next = (self.next + 1) % tune.len();
+            self.left = beats * beat * self.sample_rate;
+            self.mouth = SHAPES[vowel];
+            self.voice.note_on(note, 0.8);
+            self.sung = Some(note);
+        }
+        self.left -= 1.0;
+        // A short breath before the next syllable.
+        if self.left < 0.06 * self.sample_rate
+            && let Some(note) = self.sung.take()
+        {
+            self.voice.note_off(note);
+        }
+    }
+}
+
+impl Instrument for Tract {
+    fn note_on(&mut self, note: u8, velocity: f64) {
+        self.voice.note_on(note, velocity);
+    }
+
+    fn note_off(&mut self, note: u8) {
+        self.voice.note_off(note);
+    }
+
+    fn set(&mut self, control: usize, value: f64) {
+        let before = self.controls.get(PLAYS.min(control));
+        self.controls.set(control, value);
+        // A shape set by hand is taken up at once, and holds until a tune's next syllable.
+        if control < PLACES {
+            self.mouth[control] = self.controls.get(control);
+        }
+        // Another tune, or none, starts from the top with the mouth as the controls have it.
+        if control == PLAYS && self.controls.get(PLAYS) != before {
+            if let Some(note) = self.sung.take() {
+                self.voice.note_off(note);
+            }
+            (self.next, self.left) = (0, 0.0);
+            self.mouth = std::array::from_fn(|i| self.controls.get(i));
+        }
+        let theirs = match control {
+            EFFORT => voice::EFFORT,
+            VIBRATO => voice::VIBRATO,
+            BREATH => voice::BREATH,
+            _ => return,
+        };
+        self.voice.set(theirs, self.controls.get(control));
+    }
+
+    fn advance(&mut self) -> f64 {
+        self.sing();
+        if self.clock == 0 {
+            let glide = 1.0 - (-32.0 / (GLIDE * self.sample_rate)).exp();
+            for (i, area) in self.areas.iter_mut().enumerate() {
+                *area += (self.mouth[i] - *area) * glide;
+            }
+            let sections = Tube::sections(self.controls.get(LENGTH), self.sample_rate);
+            // Noise slowed to a few turns a second.
+            let slow = 1.0 - (-TAU * 3.0 * 32.0 / self.sample_rate).exp();
+            let mut shape = self.areas;
+            for (area, w) in shape.iter_mut().zip(&mut self.wobble) {
+                self.seed ^= self.seed << 13;
+                self.seed ^= self.seed >> 17;
+                self.seed ^= self.seed << 5;
+                let noise = f64::from(self.seed) / f64::from(u32::MAX) * 2.0 - 1.0;
+                *w = *w * (1.0 - slow) + noise * (1.5 * slow).sqrt();
+                *area *= (1.0 + WOBBLE * *w).max(0.5);
+            }
+            self.tube.shape(&shape, sections);
+        }
+        self.clock = (self.clock + 1) % 32;
+        self.buzz += self.round * (self.voice.buzz() - self.buzz);
+        self.soft += self.take * (self.tube.advance(self.buzz) - self.soft);
+        0.035 * self.controls.get(VOLUME) * self.soft
+    }
+}
