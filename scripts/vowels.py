@@ -1,6 +1,6 @@
 """Gives each singer the other vowels: moves their "a" resonances by the ratios between vowels
 (the table in `src/tract.rs`, from Peterson and Barney), fits a shape to each and prints them for
-`examples/sing.rs`. These are derived, not measured from the singers.
+`examples/shared/singers.rs`. These are derived, not measured from the singers.
 
     cargo build --release --example through
     python3 -I scripts/vowels.py
@@ -32,6 +32,7 @@ def main():
             f.write(bytes(8))
         for voice, (length, note, a) in SINGERS.items():
             print(f'    // {voice}', flush=True)
+            # ANCHOR: derive
             for vowel, to in TABLE.items():
                 f1, f2, f3 = (hz * v / ah for hz, v, ah in zip(a, to, TABLE["a"]))
                 f4 = a[3]
@@ -40,6 +41,7 @@ def main():
                 wanted = [max(f1, note), min(f2, 0.85 * f3), f3, f4]
                 if vowel == "a":
                     wanted = list(a)
+                # ANCHOR_END: derive
                 said = subprocess.check_output([os.path.join(ROOT, "target/release/examples/through"), "48000", str(length), silent, out, *map(str, wanted)], text=True, env=os.environ | {"NARROWEST": str(NARROWEST.get(vowel, 0.2))})
                 areas, got = re.findall(r"\[(.*?)\]", said)
                 off = max(abs(float(g) / w - 1) for g, w in zip(got.split(","), wanted))
