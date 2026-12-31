@@ -75,10 +75,23 @@ fn random(seed: &mut u32) -> f64 {
     f64::from(*seed) / f64::from(u32::MAX) * 2.0 - 1.0
 }
 
+/// The kinds of unsteadiness that can be turned down, to hear what each one does.
+#[derive(Clone, Copy)]
+pub enum Life {
+    /// Jitter and shimmer: each cycle unlike the last.
+    Cycles,
+    /// The slow drift of pitch, loudness and vibrato.
+    Wander,
+    /// Arriving at a note from below.
+    Scoop,
+}
+
 pub struct Voice {
     sample_rate: f64,
     controls: Controls<4>,
     singers: [Singer; SINGERS],
+    /// How much of its usual unsteadiness is left, from 0 to 1, for each kind of [`Life`].
+    life: [f64; 3],
     /// Which singer takes the next note when all are busy.
     turn: usize,
     seed: u32,
@@ -97,6 +110,7 @@ impl Voice {
                 (0.0, 1.0, 0.15),   // breath
             ]),
             singers: [Singer::default(); SINGERS],
+            life: [1.0; 3],
             turn: 0,
             seed: 0x2545_F491,
             start: 0.0,
@@ -108,6 +122,13 @@ impl Voice {
     }
 
     // ANCHOR: join
+    /// Turns one kind of unsteadiness down: 0 takes it away, 1 is as usual.
+    pub fn liven(&mut self, what: Life, amount: f64) {
+        if amount.is_finite() {
+            self.life[what as usize] = amount.clamp(0.0, 1.0);
+        }
+    }
+
     /// Makes this the `n`th of several voices, so that no two waver alike.
     pub fn join(&mut self, n: u32) {
         self.seed = (0x2545_F491 ^ n.wrapping_mul(0x9E37_79B9)) | 1;
@@ -123,6 +144,7 @@ impl Voice {
     /// The buzz of every singer. Their notes differ, but they share one mouth: the tube of [`crate::tract`].
     pub fn buzz(&mut self) -> f64 {
         let c = self.controls;
+        let [cycles, wander, scooping] = self.life;
         let rate = self.sample_rate;
         // More effort, faster closing, more high harmonics.
         let closing = 0.3 - 0.22 * c.get(EFFORT);
@@ -143,18 +165,18 @@ impl Voice {
             for w in &mut s.wander {
                 *w = *w * (1.0 - slow) + random(&mut self.seed) * (1.5 * slow).sqrt();
             }
-            let [drift, speed, depth, swell] = s.wander;
+            let [drift, speed, depth, swell] = s.wander.map(|w| w * wander);
             s.vibrato = (s.vibrato + c.get(VIBRATO_HZ) * (1.0 + 0.12 * speed) / rate).fract();
             let swing = c.get(VIBRATO) * (1.0 + 0.35 * depth) * (TAU * s.vibrato).sin();
-            let scoop = SCOOP * (-s.age / (0.07 * rate)).exp();
+            let scoop = scooping * SCOOP * (-s.age / (0.07 * rate)).exp();
             let cents = grown * swing + DRIFT * drift - scoop;
             let step = frequency(s.note) * (cents / 1200.0).exp2() * (1.0 + s.jitter) / rate;
             s.phase += step;
             if s.phase >= 1.0 {
                 s.phase -= 1.0;
                 // A new cycle, a little longer or shorter and stronger or weaker.
-                s.jitter = JITTER * 1.7 * random(&mut self.seed);
-                s.shimmer = SHIMMER * 1.7 * random(&mut self.seed);
+                s.jitter = cycles * JITTER * 1.7 * random(&mut self.seed);
+                s.shimmer = cycles * SHIMMER * 1.7 * random(&mut self.seed);
             }
             s.age += 1.0;
             // Breath is heard mostly while the folds are apart.

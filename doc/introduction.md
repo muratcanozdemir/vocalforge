@@ -1,10 +1,24 @@
 # Introduction
 
-How a voice makes its sounds, and the techniques singers use, built from scratch in Rust: the
-folds that move, the tube above them, and what a singer does with both. It is about singing only.
+Five singers live in this page. None of them is a recording: each is a buzz pushed through a tube,
+computed in your browser as you listen.
+
+<link rel="stylesheet" href="demo/demo.css">
+<script type="module" src="demo/demo.js"></script>
+
+<div class="demo" data-demo="choir"></div>
+
+The chapters take them apart:
+
+| | |
+| --- | --- |
+| [The tube](01-tube.md) | drag a throat into shape and hear the vowel change |
+| [The source](02-source.md) | make the folds shut harder |
+| [Fitting real singers](03-fitting.md) | five shapes, five voices |
+| [What makes it sound human](04-human.md) | switch the life out of a voice |
+| [Vowels](05-vowels.md) | watch resonances move |
+| [Singing together](06-together.md) | the choir, note by note |
 
 It starts where [Signalforge's voice pages](https://muratcanozdemir.github.io/signalforge/) stop.
-There a buzz goes into a tube, and the tube sings. Here the aim is for it to sound like a person,
-and to find out which parts of a person it takes.
-
-The code is in the same repository as the book, and every listing is taken from it.
+All the sound is Rust compiled to WebAssembly, from the
+[same repository](https://github.com/muratcanozdemir/vocalforge) as this book.

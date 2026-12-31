@@ -1,0 +1,22 @@
+.demo { border: 1px solid var(--table-border-color); border-radius: 10px; padding: 1em; margin: 1.2em 0; }
+.demo canvas { width: 100%; height: auto; display: block; }
+.demo figure { margin: 0.6em 0; }
+.demo figcaption { font-size: 0.8em; opacity: 0.75; }
+.demo .row { display: flex; flex-wrap: wrap; gap: 0.5em 1em; align-items: center; margin: 0.4em 0; }
+.demo button, .demo select { font: inherit; font-size: 0.9em; padding: 0.35em 0.9em; border-radius: 6px; border: 1px solid var(--table-border-color); background: var(--quote-bg); color: var(--fg); cursor: pointer; touch-action: manipulation; }
+.demo button.play { font-weight: bold; border-color: #e8833a; }
+.demo button.on { background: #e8833a; color: #111; }
+.demo button:disabled { opacity: 0.5; cursor: wait; }
+.demo input[type=range] { vertical-align: middle; accent-color: #e8833a; }
+.demo canvas.tube { touch-action: none; cursor: ns-resize; }
+.demo canvas.mouth { max-width: 30em; margin: 0 auto; }
+.demo .keys { display: flex; height: 7em; margin: 0.5em 0; touch-action: none; user-select: none; }
+.demo .keys button { border: 1px solid #333; border-radius: 0 0 4px 4px; padding: 0; }
+.demo .keys .white { flex: 1; background: #fff; }
+.demo .keys .black { width: 3.6%; height: 60%; margin: 0 -1.8%; z-index: 1; background: #222; }
+.demo .keys button.down { background: #f0a030; }
+.demo .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: 1em; }
+.demo .legend span { display: inline-block; margin-right: 1em; white-space: nowrap; }
+.demo .legend i { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: 0.3em; }
+details.more { margin: 1.5em 0; border-left: 3px solid var(--table-border-color); padding-left: 1em; }
+details.more summary { cursor: pointer; font-weight: bold; }
