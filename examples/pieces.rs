@@ -25,8 +25,9 @@ const JACQUES: [Note; 32] = [
 ];
 
 /// The round: who comes in when, in the order of `SINGERS`, and how many semitones from the tune
-/// each sings. Every two bars another begins, from the bottom up.
-const ROUND: [(f64, i8); 5] = [(32.0, 0), (24.0, -5), (16.0, -12), (8.0, -17), (0.0, -24)];
+/// each sings. Every two bars another begins, from the bottom up. Only octaves apart, so that all
+/// are in one key.
+const ROUND: [(f64, i8); 5] = [(32.0, 0), (24.0, 0), (16.0, -12), (8.0, -12), (0.0, -12)];
 
 /// *New Britain*, the tune of "Amazing Grace", in G, a phrase at a time.
 #[rustfmt::skip]
@@ -48,11 +49,11 @@ fn round(part: usize) -> Vec<Note> {
     line
 }
 
-/// The tune passed from the bass up to the soprano, with the alto and then everyone at the end.
-/// Whoever does not lead holds a chord's note under the phrase.
+/// The tune passed from the bass and baritone up to the alto, then the soprano and tenor in
+/// octaves. Whoever does not lead holds a chord's note under the phrase.
 fn grace(part: usize) -> Vec<Note> {
-    // Who leads each phrase and in which octave, and what each of the others holds under it.
-    const TURNS: [(usize, i8); 4] = [(4, -24), (3, -12), (2, -12), (0, 0)];
+    // Who leads each phrase, and in which octave.
+    const TURNS: [&[(usize, i8)]; 4] = [&[(4, -12)], &[(3, -12)], &[(1, 0)], &[(0, 0), (2, -12)]];
     const UNDER: [[u8; 5]; 4] = [
         [74, 62, 55, 50, 43], // G
         [74, 66, 57, 50, 38], // D
@@ -61,8 +62,7 @@ fn grace(part: usize) -> Vec<Note> {
     ];
     let mut line = Vec::new();
     for (i, phrase) in GRACE.into_iter().enumerate() {
-        let (lead, shift) = TURNS[i];
-        if part == lead {
+        if let Some(&(_, shift)) = TURNS[i].iter().find(|t| t.0 == part) {
             line.extend(phrase.iter().map(|&(n, b)| (n.strict_add_signed(shift), b)));
         } else {
             let beats = phrase.iter().map(|n| n.1).sum();
