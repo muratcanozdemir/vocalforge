@@ -26,6 +26,7 @@ jobs:
       # The examples must run, not only build.
       - run: cargo run --locked --release --example sing -- "$RUNNER_TEMP/out"
       - run: cargo run --locked --release --example pieces -- "$RUNNER_TEMP/out"
+      - run: cargo run --locked --release --example glide -- "$RUNNER_TEMP/out"
       - run: python3 -m py_compile scripts/*.py
 
   book:
