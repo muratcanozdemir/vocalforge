@@ -4,7 +4,7 @@ use std::{env, fs, io, path::PathBuf};
 
 use vocalforge::instrument::Instrument;
 use vocalforge::output::limit;
-use vocalforge::tract::{PLAYS, Tract};
+use vocalforge::tract::{LENGTH, PLAYS, Tract, VIBRATO};
 
 const RATE: u32 = 48_000;
 
@@ -163,8 +163,13 @@ fn main() -> io::Result<()> {
             .collect();
         fs::write(dir.join(format!("{name}.wav")), wav(&samples, RATE))?;
     }
-    for (part, (name, note, ..)) in SINGERS.into_iter().enumerate() {
-        let mut tract = singer(part, RATE);
+    for (name, note, length, areas) in SINGERS {
+        let mut tract = Tract::new(f64::from(RATE));
+        for (i, area) in areas.into_iter().enumerate() {
+            tract.set(i, area);
+        }
+        tract.set(LENGTH, length);
+        tract.set(VIBRATO, 25.0);
         tract.note_on(note, 0.8);
         let samples: Vec<f64> = (0..4 * RATE)
             .map(|i| {

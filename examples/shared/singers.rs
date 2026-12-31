@@ -1,7 +1,7 @@
 //! The five singers and what the examples that use them share.
 
 use vocalforge::instrument::Instrument;
-use vocalforge::tract::{CLOSING, EFFORT, LENGTH, Tract, VIBRATO};
+use vocalforge::tract::{LENGTH, Tract, VIBRATO};
 
 /// Each singer's name, held note, tube length in cm and the areas `scripts/borrow.py` fitted, for
 /// "a".
@@ -13,11 +13,6 @@ pub const SINGERS: [(&str, u8, f64, [f64; 8]); 5] = [
     ("baritone", 48, 17.5, [4.0, 2.0, 1.6, 1.2, 7.3, 8.0, 4.2, 2.0]),
     ("bass", 48, 18.5, [1.3, 0.3, 0.8, 0.3, 3.2, 3.1, 4.8, 0.8]),
 ];
-
-/// How these five close their folds: faster than the usual, and rounded off higher. One pair for
-/// all, found by setting the held notes beside the recordings, band by band.
-const SHARP: f64 = 0.9;
-const CORNER: f64 = 7000.0;
 
 // ANCHOR: late
 /// How long after the beat each singer comes in and moves, in seconds: singers are never quite
@@ -35,8 +30,6 @@ pub fn singer(part: usize, rate: u32) -> Tract {
     }
     tract.set(LENGTH, length);
     tract.set(VIBRATO, 25.0);
-    tract.set(EFFORT, SHARP);
-    tract.set(CLOSING, CORNER);
     tract
 }
 
