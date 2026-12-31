@@ -38,6 +38,7 @@ fn resonances(areas: &[f64; PLACES], length: f64, rate: f64) -> Vec<f64> {
         .collect()
 }
 
+// ANCHOR: fit
 /// How far a shape is from `wanted`, in octaves squared, with a little against jagged shapes so
 /// that of two that resonate alike the smoother wins.
 fn cost(logs: &[f64; PLACES], wanted: &[f64], length: f64, rate: f64) -> f64 {
@@ -85,6 +86,7 @@ fn fit(wanted: &[f64], length: f64, rate: f64) -> [f64; PLACES] {
     }
     best.0.map(f64::exp)
 }
+// ANCHOR_END: fit
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();

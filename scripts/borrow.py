@@ -117,6 +117,7 @@ def steady(x, rate, note, seconds=4.0):
     return i * hop, (j - i) * hop, fine
 
 
+# ANCHOR: lpc
 def lpc(frame, order):
     r = np.array([frame[:len(frame) - k] @ frame[k:] for k in range(order + 1)])
     if r[0] <= 0:
@@ -129,6 +130,7 @@ def lpc(frame, order):
         a[1:m + 1] += k * a[:m][::-1]
         err *= 1 - k * k
     return a
+# ANCHOR_END: lpc
 
 
 def mouths(x, rate, n):
@@ -142,10 +144,12 @@ def mouths(x, rate, n):
     return out
 
 
+# ANCHOR: inverse
 def inverse(x, a, hop):
     order = len(a[0]) - 1
     past = np.r_[np.zeros(order), x]
     return np.array([a[min(n // hop, len(a) - 1)] @ past[n:n + order + 1][::-1] for n in range(len(x))])
+# ANCHOR_END: inverse
 
 
 def resonances(x, rate):
