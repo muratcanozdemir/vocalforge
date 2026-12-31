@@ -820,6 +820,7 @@ const TAKES = {
   room: { id: 16, versions: ["no room", "a practice room", "a church"], who: [0], picture: "loudness" },
   lock: { id: 17, versions: ["not listening", "listening", "too eager"], who: [0], picture: "beats" },
   drift: { id: 18, versions: ["held by a piano", "on their own"], who: [0], picture: "height" },
+  straw: { id: 19, versions: ["open a", "through a straw", "lip trill"], who: [0], picture: "spectra" },
 };
 
 /**

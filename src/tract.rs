@@ -125,6 +125,8 @@ pub struct Tube {
     /// How much more than usual the lips turn back, from 0 to 1: see [`Tube::purse`].
     pursed: f64,
     nose: Nose,
+    /// The area at the far end.
+    end: f64,
 }
 
 // ANCHOR: nose
@@ -182,6 +184,7 @@ impl Tube {
             let (here, next) = (area(i), area(i + 1));
             self.turned[i] = (here - next) / (here + next);
         }
+        self.end = area(self.sections - 1);
         let join = section(BRANCH, self.sections).min(self.sections - 2);
         self.nose.mouth = [area(join), area(join + 1)];
         let last = self.sections - 1;
@@ -218,6 +221,26 @@ impl Tube {
         if area.is_finite() {
             self.nose.open = area.clamp(0.0, 4.0);
         }
+    }
+
+    // ANCHOR: straw
+    /// Adds a narrow tube of one width to the end of the shape, as a drinking straw held in the
+    /// lips does: its area in cm² and its length in sections. Call it after [`Tube::shape`].
+    pub fn lengthen(&mut self, area: f64, more: usize) {
+        let more = more.min(MOST - self.sections);
+        if more == 0 || !area.is_finite() || area <= 0.0 {
+            return;
+        }
+        self.turned[self.sections - 1] = (self.end - area) / (self.end + area);
+        self.turned[self.sections..self.sections + more - 1].fill(0.0);
+        self.sections += more;
+        self.end = area;
+    }
+    // ANCHOR_END: straw
+
+    /// The pressure just above the folds if they let no air through now.
+    pub fn pressure_below(&self) -> f64 {
+        (1.0 + FOLDS) * self.back[0]
     }
 
     /// Takes what the folds push in and gives what leaves the lips, one sample on.
@@ -311,6 +334,7 @@ impl Default for Tube {
             turned: [0.0; MOST],
             last: 0.0,
             pursed: 0.0,
+            end: 1.0,
             nose: Nose {
                 open: 0.0,
                 out: [0.0; NOSE_MOST],

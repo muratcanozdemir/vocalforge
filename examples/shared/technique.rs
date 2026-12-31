@@ -1,11 +1,14 @@
 //! What singers do on purpose, each as a short take in a few versions to compare. The book plays
 //! these, `examples/techniques.rs` writes them and `tests/technique.rs` checks them.
 
+use vocalforge::folds::Folds;
 use vocalforge::glide::{Shape, resonances, way};
 use vocalforge::instrument::{Instrument, frequency};
 use vocalforge::output::limit;
 use vocalforge::room::{CHURCH, PRACTICE, Room};
-use vocalforge::tract::{BREATH, CLOSING, EFFORT, LENGTH, PLACES, Tract, VIBRATO, VOLUME};
+use vocalforge::tract::{
+    BREATH, CLOSING, EFFORT, LENGTH, PLACES, SHAPES, Tract, Tube, VIBRATO, VOLUME,
+};
 use vocalforge::voice::Life;
 
 use super::music::{CHORALE, RATE};
@@ -13,7 +16,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 19] = [
+pub const TAKES: [(&str, usize, &[usize]); 20] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -33,6 +36,7 @@ pub const TAKES: [(&str, usize, &[usize]); 19] = [
     ("room", 3, &[0]),
     ("lock", 3, &[0]),
     ("drift", 2, &[0]),
+    ("straw", 3, &[0]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -901,6 +905,78 @@ fn drift(version: usize) -> Vec<f64> {
     choir(lines)
 }
 
+// ANCHOR: exercise
+/// The pressure from the lungs, in cm of water.
+pub const LUNGS: f64 = 8.0;
+/// For each version, the folds' natural frequency in Hz, chosen so that all three sound about the
+/// same note: a singer tenses the folds to suit what is above them.
+pub const TENSED: [f64; 3] = [162.0, 170.0, 162.0];
+/// A drinking straw: its area in cm², and its length in sections of the tube, about 14 cm.
+const STRAW: (f64, usize) = (0.25, 19);
+/// How often the lips flap in a trill, in Hz, and how wide they get, in cm².
+const TRILL: (f64, f64) = (25.0, 0.8);
+
+/// What an exercise is like for the folds.
+// The tests read what was felt; the page and the WAV files only the sound.
+#[allow(dead_code)]
+pub struct Felt {
+    pub sound: Vec<f64>,
+    /// The mean pressure across the folds, in cm of water.
+    pub across: f64,
+    /// How hard they ran into each other, in cm a second: the hardest in each hundredth of a
+    /// second, averaged.
+    pub hit: f64,
+}
+
+/// "a" with the mouth open, through a straw, or with the lips trilling.
+pub fn exercise(version: usize) -> Felt {
+    const WATER: f64 = 980.0;
+    let rate = f64::from(RATE);
+    let shape = SHAPES[2];
+    let mut tube = Tube::default();
+    let sections = Tube::sections(17.5, rate);
+    tube.shape(&shape, sections);
+    if version == 1 {
+        tube.lengthen(STRAW.0, STRAW.1);
+    }
+    let mut folds = Folds::new(TENSED[version], rate);
+    let (mut sound, mut across, mut hit) = (Vec::new(), 0.0, 0.0_f64);
+    // The flow's steady part is no sound, and a little of the top is soaked up.
+    let (mut still, mut soft) = (0.0, 0.0);
+    let steady = samples(1.0)..samples(2.0);
+    let (window, mut worst) = (samples(0.01), 0.0_f64);
+    for i in 0..samples(3.0) {
+        let t = i as f64 / rate;
+        if version == 2 && i % 32 == 0 {
+            // Plain arithmetic, not a cosine: these folds are so touchy that a difference in the
+            // last digit between two machines' cosines would in time be heard.
+            let up = 1.0 - (2.0 * (TRILL.0 * t).fract() - 1.0).abs();
+            let flap = up * up * (3.0 - 2.0 * up);
+            tube.pinched(&shape, sections, Some((LIPS_AT, 0.02 + TRILL.1 * flap)));
+        }
+        // The breath comes and goes over a fifth of a second.
+        let breath = (t / 0.2).min((2.8 - t) / 0.2).clamp(0.0, 1.0);
+        let out = folds.advance(&mut tube, LUNGS * WATER * breath, shape[0]);
+        still += 0.004 * (out - still);
+        soft += 0.33 * (out - still - soft);
+        sound.push(soft);
+        if steady.contains(&i) {
+            across += (LUNGS * WATER - folds.above()) / WATER / steady.len() as f64;
+            worst = worst.max(folds.collision());
+            if (i - steady.start) % window == window - 1 {
+                hit += worst * window as f64 / steady.len() as f64;
+                worst = 0.0;
+            }
+        }
+    }
+    Felt {
+        sound: at_power(sound, 0.1),
+        across,
+        hit,
+    }
+}
+// ANCHOR_END: exercise
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -930,6 +1006,7 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "nasal" => nasal(who, version),
         "room" => room(version),
         "lock" => lock(version),
-        _ => drift(version),
+        "drift" => drift(version),
+        _ => exercise(version).sound,
     }
 }

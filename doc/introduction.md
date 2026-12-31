@@ -26,6 +26,7 @@ The chapters take them apart:
 | [The nose](12-nose.md) | hum, and tell nasal from twang |
 | [A room](13-room.md) | the same choir in a church |
 | [Listening](14-listening.md) | lock a chord, and sink without a piano |
+| [Straws and lip trills](15-straw.md) | why warm-ups through a straw |
 
 It starts where [Signalforge's voice pages](https://muratcanozdemir.github.io/signalforge/) stop.
 All the sound is Rust compiled to WebAssembly, from the
