@@ -76,6 +76,7 @@ fn late(part: usize, mut samples: Vec<f64>) -> Vec<f64> {
 fn vowels(part: usize, note: u8) -> Vec<f64> {
     let (_, _, length, a) = SINGERS[part];
     let mut tract = Tract::new(f64::from(RATE));
+    tract.join(part as u32);
     tract.set(LENGTH, length);
     tract.set(VIBRATO, 25.0);
     let mut samples = Vec::new();
@@ -154,6 +155,7 @@ fn line(part: usize) -> Vec<f64> {
     for (i, area) in areas.into_iter().enumerate() {
         tract.set(i, area);
     }
+    tract.join(part as u32);
     tract.set(LENGTH, length);
     tract.set(VIBRATO, 25.0);
     let mut samples = Vec::new();
