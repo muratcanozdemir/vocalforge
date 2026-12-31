@@ -1,4 +1,4 @@
-//! Three short pieces that take each singer through part of their range. Writes each singer's line
+//! Four short pieces that take each singer through part of their range. Writes each singer's line
 //! by itself, for `scripts/mix.py`: `cargo run --release --example pieces -- DIR`.
 
 use std::{env, fs, io, path::PathBuf};
@@ -100,6 +100,23 @@ fn climb(part: usize) -> Vec<Note> {
     line
 }
 
+/// A fugue in D minor. The alto states the subject, the soprano answers a fifth up, then tenor,
+/// bass and baritone enter in turn; a chain of suspensions brings it to rest in D major. The
+/// entries and the ending are written by hand, and the lines around them were filled in by a
+/// search that keeps to the rules of counterpoint. In the order of `SINGERS`.
+#[rustfmt::skip]
+const FUGUE: [&[Note]; 5] = [
+    &[(0, 8.0), (69, 1.0), (76, 1.0), (72, 1.0), (71, 0.5), (69, 0.5), (68, 1.0), (69, 1.0), (71, 1.0), (64, 1.0), (62, 1.0), (65, 1.0), (67, 1.0), (69, 1.0), (65, 1.0), (69, 6.0), (64, 1.0), (72, 1.0), (69, 3.0), (71, 3.0), (68, 1.0), (69, 1.0), (65, 1.0), (67, 1.0), (69, 1.0), (69, 4.0), (69, 3.0), (73, 1.0), (74, 1.0), (77, 1.0), (76, 1.0), (73, 1.0), (77, 4.0), (76, 4.0), (74, 4.0), (73, 2.0), (74, 8.0)],
+    &[(62, 1.0), (69, 1.0), (65, 1.0), (64, 0.5), (62, 0.5), (61, 1.0), (62, 1.0), (64, 1.0), (57, 1.0), (60, 1.0), (64, 3.0), (64, 3.0), (59, 1.0), (62, 2.0), (64, 1.0), (61, 1.0), (62, 4.0), (64, 3.0), (61, 1.0), (64, 1.0), (57, 1.0), (60, 1.0), (64, 1.0), (68, 1.0), (71, 1.0), (68, 1.0), (64, 1.0), (65, 1.0), (62, 1.0), (64, 1.0), (61, 1.0), (62, 4.0), (64, 4.0), (65, 2.0), (67, 1.0), (69, 1.0), (70, 4.0), (69, 4.0), (67, 4.0), (66, 8.0)],
+    &[(0, 20.0), (50, 1.0), (57, 1.0), (53, 1.0), (52, 0.5), (50, 0.5), (49, 1.0), (50, 1.0), (52, 1.0), (45, 1.0), (60, 1.0), (64, 6.0), (59, 1.0), (57, 3.0), (55, 1.0), (57, 1.0), (65, 2.0), (62, 1.0), (57, 1.0), (64, 1.0), (61, 1.0), (57, 1.0), (62, 2.0), (61, 1.0), (57, 1.0), (62, 2.0), (60, 2.0), (60, 2.0), (62, 2.0), (58, 2.0), (57, 2.0), (57, 8.0)],
+    &[(0, 40.0), (50, 1.0), (57, 1.0), (53, 1.0), (52, 0.5), (50, 0.5), (49, 1.0), (50, 1.0), (52, 1.0), (45, 1.0), (53, 1.0), (50, 1.0), (52, 2.0), (58, 2.0), (52, 2.0), (57, 2.0), (53, 2.0), (55, 2.0), (52, 2.0), (54, 8.0)],
+    &[(0, 28.0), (45, 1.0), (52, 1.0), (48, 1.0), (47, 0.5), (45, 0.5), (44, 1.0), (45, 1.0), (47, 1.0), (40, 1.0), (45, 2.0), (43, 2.0), (53, 1.0), (57, 6.0), (52, 1.0), (50, 2.0), (45, 2.0), (43, 2.0), (48, 2.0), (41, 2.0), (46, 2.0), (40, 2.0), (45, 2.0), (50, 8.0)],
+];
+
+fn fugue(part: usize) -> Vec<Note> {
+    FUGUE[part].to_vec()
+}
+
 /// A line sung on "a", the note let go just before the next so that each is heard to begin.
 fn sing(part: usize, line: &[Note], beat: f64) -> Vec<f64> {
     let mut tract = singer(part, RATE);
@@ -128,10 +145,11 @@ fn sing(part: usize, line: &[Note], beat: f64) -> Vec<f64> {
 fn main() -> io::Result<()> {
     let dir = PathBuf::from(env::args().nth(1).unwrap_or_else(|| "docs/audio".into()));
     type Piece = fn(usize) -> Vec<Note>;
-    let pieces: [(&str, Piece, f64); 3] = [
+    let pieces: [(&str, Piece, f64); 4] = [
         ("round", round, 0.42),
         ("grace", grace, 0.55),
         ("climb", climb, 0.5),
+        ("fugue", fugue, 0.5),
     ];
     for (name, piece, beat) in pieces {
         fs::create_dir_all(dir.join(name))?;
