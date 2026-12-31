@@ -1,10 +1,28 @@
 # The source
 
+The vocal folds open and snap shut hundreds of times a second. *How fast they shut* decides how bright a voice sounds.
+
+<link rel="stylesheet" href="demo/demo.css">
+<script type="module" src="demo/demo.js"></script>
+
+<div class="demo" data-demo="source"></div>
+
+**Try this**
+
+- Set **Effort** to 0, then 1, and watch the orange drop get deeper.
+- Play **As the singers sing**, then **With your settings**, and compare the two curves.
+- Lower the **Corner** to 1000 Hz: the voice moves behind a curtain.
+
+The settings it starts with come closer to the real singers' recordings in the highs. They are not what the singers here use: whether they sound *better* is for ears to say, so say.
+
+<details class="more">
+<summary>How it works: the detail, the maths and the code</summary>
+
 The tube of chapter 1 only shapes what it is given. What it is given is the air that gets through
 the vocal folds: they open, the air flows, they shut, it stops, a hundred to a thousand times a
 second. This page builds that buzz, and finds out which part of it makes a voice bright.
 
-## One cycle
+### One cycle
 
 A common way to make it is to describe the shape of one cycle of flow, without modelling the
 folds themselves. This is one of the simplest such shapes, A. E. Rosenberg's of 1971. The flow
@@ -22,7 +40,7 @@ flow drops to its lowest and jumps back to nothing. That jump is where the high 
 from. The `blep` rounds it over two samples, so that harmonics above half the sample rate do not
 fold back as wrong notes.
 
-## Effort
+### Effort
 
 A singer who presses harder shuts the folds faster. Here `EFFORT` from 0 to 1 takes `closing` from
 30 % of a cycle down to 8 %. The same change in flow happens in less time, so the drop is deeper
@@ -30,7 +48,7 @@ and the jump back is larger:
 
 $$\text{jump} = \frac{\pi}{2 \cdot \text{closing}}.$$
 
-## Rounding off
+### Rounding off
 
 A real closing is not quite instant: the last of the air is stopped over a short time. One filter
 after the buzz stands in for that. Below its corner it changes little; above, each doubling of the
@@ -56,7 +74,7 @@ Both settings change how loud the top is beside the fundamental:
 | 0.5 | 7000 Hz | −12.1 dB |
 | 0.9 | 7000 Hz | −5.5 dB |
 
-## Against real singers
+### Against real singers
 
 With effort 0.5 and a corner of 2000 Hz the five singers were duller than the recordings they were
 shaped after. The first question is whether the tube or the source is at fault. Chapter 3 takes a
@@ -94,7 +112,7 @@ cargo run --release --example sing -- sung
 python3 -I scripts/bands.py borrowed sung
 ```
 
-## What this does not settle
+### What this does not settle
 
 Numbers in bands say how much power is where, not whether it sounds like a person. That takes
 listening.
@@ -105,9 +123,14 @@ was tried from 30 % to 70 % of a cycle and made little difference overall, so it
 
 The folds here also take no notice of the tube, and shut the same way on every note.
 
-## Exercises
+</details>
+
+<details class="more">
+<summary>Exercises</summary>
 
 1. Set effort to 0 and then 1 and listen. Which sounds as if the singer is further away?
 2. Draw the flow itself by adding up what `glottis` returns over one cycle. Where is it steepest?
 3. Leave out the `blep` and sing a high note. What appears in the spectrum that should not?
 4. Real folds often do not shut completely. What would that add to the buzz?
+
+</details>

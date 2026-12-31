@@ -211,6 +211,8 @@ pub struct Tract {
     clock: u32,
     /// Each place's slow wandering between about -1 and 1, and the noise that drives it.
     wobble: [f64; PLACES],
+    /// How much of that wandering shows, from 0 to 1.
+    loose: f64,
     seed: u32,
 }
 
@@ -251,6 +253,7 @@ impl Tract {
             sung: None,
             clock: 0,
             wobble: [0.0; PLACES],
+            loose: 1.0,
             seed: 0x9E37_79B9,
         }
     }
@@ -259,6 +262,18 @@ impl Tract {
     pub fn join(&mut self, n: u32) {
         self.voice.join(n);
         self.seed = (0x9E37_79B9 ^ n.wrapping_mul(0x2545_F491)) | 1;
+    }
+
+    /// Turns the voice's unsteadiness down, as [`Voice::liven`] does.
+    pub fn liven(&mut self, what: voice::Life, amount: f64) {
+        self.voice.liven(what, amount);
+    }
+
+    /// Turns the mouth's wobble down: 0 holds it still, 1 is as usual.
+    pub fn loosen(&mut self, amount: f64) {
+        if amount.is_finite() {
+            self.loose = amount.clamp(0.0, 1.0);
+        }
     }
 
     /// Moves the tune on one sample.
@@ -339,7 +354,7 @@ impl Instrument for Tract {
                 self.seed ^= self.seed << 5;
                 let noise = f64::from(self.seed) / f64::from(u32::MAX) * 2.0 - 1.0;
                 *w = *w * (1.0 - slow) + noise * (1.5 * slow).sqrt();
-                *area *= (1.0 + WOBBLE * *w).max(0.5);
+                *area *= (1.0 + self.loose * WOBBLE * *w).max(0.5);
             }
             // ANCHOR_END: wobble
             self.tube.shape(&shape, sections);

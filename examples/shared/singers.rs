@@ -59,6 +59,7 @@ pub const VOWEL_SHAPES: [[[f64; 8]; 4]; 5] = [
 // ANCHOR: late
 /// How long after the beat each singer comes in and moves, in seconds: singers are never quite
 /// together.
+#[allow(dead_code)]
 pub const LATE: [f64; 5] = [0.0, 0.045, 0.02, 0.065, 0.03];
 // ANCHOR_END: late
 

@@ -11,3 +11,4 @@ src = "doc"
 site-url = "/vocalforge/"
 git-repository-url = "https://github.com/muratcanozdemir/vocalforge"
 no-section-label = true
+sidebar-header-nav = false

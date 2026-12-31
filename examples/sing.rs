@@ -10,16 +10,11 @@ const RATE: u32 = 48_000;
 
 #[path = "shared/singers.rs"]
 mod singers;
-use singers::{LATE, SINGERS, VOWEL_SHAPES, singer, wav};
-
-/// `samples` begun `part`'s lateness after the others, and as long as before.
-fn late(part: usize, mut samples: Vec<f64>) -> Vec<f64> {
-    let length = samples.len();
-    let wait = (LATE[part] * f64::from(RATE)) as usize;
-    samples.splice(0..0, std::iter::repeat_n(0.0, wait));
-    samples.truncate(length);
-    samples
-}
+use singers::{SINGERS, VOWEL_SHAPES, singer, wav};
+#[path = "shared/music.rs"]
+#[allow(dead_code)]
+mod music;
+use music::{CHORALE, late, line};
 
 // ANCHOR: fade
 /// One singer through "a", "e", "i", "o" and "u" on one note, without a break, at the same power
@@ -54,12 +49,6 @@ fn vowels(part: usize, note: u8) -> Vec<f64> {
 }
 // ANCHOR_END: fade
 
-/// At the same power as every other singer.
-fn level(samples: Vec<f64>) -> Vec<f64> {
-    let power = samples.iter().map(|s| s * s).sum::<f64>() / samples.len() as f64;
-    samples.iter().map(|s| s / power.sqrt()).collect()
-}
-
 /// The singers together, as loud as they can be without clipping.
 fn mix(lines: &[Vec<f64>]) -> Vec<f64> {
     let mix: Vec<f64> = (0..lines[0].len())
@@ -67,50 +56,6 @@ fn mix(lines: &[Vec<f64>]) -> Vec<f64> {
         .collect();
     let peak = mix.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
     mix.iter().map(|s| 0.9 * s / peak).collect()
-}
-
-/// A short chorale written for these five: each chord's notes in the order of `SINGERS`, and its
-/// length in seconds.
-#[rustfmt::skip]
-const CHORALE: [([u8; 5], f64); 12] = [
-    ([76, 60, 55, 52, 48], 2.2), // C
-    ([74, 59, 55, 50, 43], 2.2), // G
-    ([76, 60, 57, 52, 45], 2.2), // Am
-    ([76, 59, 55, 52, 43], 2.2), // Em
-    ([77, 60, 57, 53, 41], 2.2), // F
-    ([76, 60, 55, 52, 48], 3.0), // C
-    ([77, 62, 57, 53, 50], 2.2), // Dm
-    ([74, 62, 55, 50, 43], 2.2), // G
-    ([76, 64, 57, 52, 45], 2.2), // Am
-    ([77, 65, 60, 53, 41], 2.2), // F
-    ([74, 62, 59, 53, 43], 3.0), // G7
-    ([76, 64, 60, 55, 48], 5.0), // C
-];
-
-/// One singer's line of the chorale, at a set loudness so that no one drowns the others.
-fn line(part: usize) -> Vec<f64> {
-    let mut tract = singer(part, RATE);
-    let mut samples = Vec::new();
-    let mut held = None;
-    let mut sing = |tract: &mut Tract, seconds: f64| {
-        samples.extend((0..(seconds * f64::from(RATE)) as usize).map(|_| tract.advance()));
-    };
-    for (notes, seconds) in CHORALE {
-        // A note that the next chord keeps is held through.
-        if held != Some(notes[part]) {
-            if let Some(old) = held {
-                tract.note_off(old);
-            }
-            tract.note_on(notes[part], 0.8);
-            held = Some(notes[part]);
-        }
-        sing(&mut tract, seconds);
-    }
-    if let Some(old) = held {
-        tract.note_off(old);
-    }
-    sing(&mut tract, 0.5);
-    late(part, level(samples))
 }
 
 fn main() -> io::Result<()> {

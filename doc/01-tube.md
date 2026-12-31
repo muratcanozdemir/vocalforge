@@ -1,5 +1,22 @@
 # The tube
 
+Your throat and mouth are one bent tube. Change its shape and the vowel changes. Here is that tube: press **Start sound**, hold a key, and reshape it while it sings.
+
+<link rel="stylesheet" href="demo/demo.css">
+<script type="module" src="demo/demo.js"></script>
+
+<div class="demo" data-demo="tube"></div>
+
+**Try this**
+
+- Tick **Hold note**, press one key, then click through **ee**, **ah**, **oo**.
+- Drag the straightened tube. Pinch it near the lips and listen.
+- Watch the peaks in the last picture move. Those peaks are what your ear calls a vowel.
+- Pick **plain tube**: a tube of one width sounds like the "uh" in "about".
+
+<details class="more">
+<summary>How it works: the detail, the maths and the code</summary>
+
 Above the vocal folds is the throat, and then the mouth. Together they are one bent tube, about
 17 cm long in a man and shorter in a woman or a child. The folds at the bottom make a buzz; the
 tube decides which parts of that buzz come out loud. Widening or narrowing it in places is most of
@@ -7,16 +24,7 @@ what making a vowel is.
 
 This page builds the tube. The buzz comes later.
 
-## Hear it
-
-```sh
-cargo run --release --example sing -- out
-```
-
-`out/vowels.wav` is the five vowels "ee", "eh", "ah", "aw" and "oo" going up and down a chord.
-Only the shape of the tube changes from one to the next.
-
-## A tube in pieces
+### A tube in pieces
 
 Cut the tube into short equal sections, each as long as sound travels in one sample: about 7 mm at
 48,000 samples a second, so 24 of them make 17.5 cm. In each section there is one wave going
@@ -26,7 +34,7 @@ made a computer at Bell Labs speak and sing with it.
 The shape is given as areas in cm² at eight places, spaced evenly from the folds to the lips. The
 sections take their areas from the line drawn between those places.
 
-## A change of width
+### A change of width
 
 Where a section of area $A_k$ meets one of area $A_{k+1}$, part of each wave turns back.
 For pressure waves the share is
@@ -50,7 +58,7 @@ the flow through the folds, which already counts what lips do on the way out to 
 twice and the high frequencies drown the first two resonances, so that every vowel sounds like a
 thin "ee".
 
-## Finding the resonances
+### Finding the resonances
 
 Nothing in the tube names a frequency. To find where it rings, send in one click and look at the
 spectrum of what comes out: each peak is a resonance.
@@ -63,7 +71,7 @@ A uniform tube, closed at one end and open at the other, holds a quarter of a wa
 quarters, five quarters and so on. At 17.5 cm that is 500, 1500 and 2500 Hz, and the model gives
 495, 1484 and 2474. It is the neutral "uh" of "about".
 
-## Where the vowels come from
+### Where the vowels come from
 
 Narrowing the tube where a resonance's pressure swings most raises that resonance, and narrowing
 it where the air moves most lowers it. Each vowel is a different set of such pushes and pulls.
@@ -84,7 +92,7 @@ The shapes were then found by adjusting the eight areas until the tube rang ther
 So these are not anybody's throat. Many shapes ring at nearly the same frequencies, and the
 resonances alone cannot say which one a person used.
 
-## What is simpler than the real thing
+### What is simpler than the real thing
 
 The tube is straight and has no nose, tongue tip or teeth, so it makes vowels only. Its walls are
 rigid; one gentle filter above 3 kHz, outside the tube, stands in for what soft flesh soaks up.
@@ -96,7 +104,10 @@ another can pass through shapes whose resonances swing far from both, and that i
 sweep. Where the shapes differ a lot, the recordings made here fade from one vowel's sound to the
 next instead.
 
-## Exercises
+</details>
+
+<details class="more">
+<summary>Exercises</summary>
 
 1. Make the tube uniform and read off its resonances. Halve its length on paper first: where
    should they go?
@@ -104,3 +115,5 @@ next instead.
    the folds. Which way now?
 3. Why does a tube with all its areas doubled sound the same?
 4. What would the program need to add a nose?
+
+</details>

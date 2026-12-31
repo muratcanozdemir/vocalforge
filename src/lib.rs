@@ -3,6 +3,7 @@
 //! <https://github.com/muratcanozdemir/signalforge>.
 
 pub mod fft;
+pub mod glide;
 pub mod instrument;
 pub mod osc;
 pub mod output;
