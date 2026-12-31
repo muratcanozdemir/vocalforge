@@ -817,6 +817,7 @@ const TAKES = {
   ending: { id: 13, versions: ["all on the beat", "each in their own time"], who: [0], picture: "loudness" },
   hum: { id: 14, versions: ["mm, then a", "nn, then a", "ng, then a"], who: [2, 1, 3, 4], picture: "spectra" },
   nasal: { id: 15, versions: ["plain", "through the nose", "twang"], who: [2, 1, 3], picture: "outline" },
+  room: { id: 16, versions: ["no room", "a practice room", "a church"], who: [0], picture: "loudness" },
 };
 
 const PICTURES = {
