@@ -2,6 +2,8 @@
 
 How a voice makes its sounds, and the techniques singers use, built from scratch in Rust.
 
+**[Read the book](https://muratcanozdemir.github.io/vocalforge/)**
+
 ## Layout
 
 - `doc/`: the book (mdBook source)
