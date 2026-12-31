@@ -65,10 +65,10 @@ is as bright from 5000 to 8000 Hz as the recording, or brighter, or within 2 dB 
 fault was in our source.
 
 The two settings were then tried together, and each held note set beside its recording band by
-band. One pair suits all five about as well as a pair each: effort 0.9 and a corner of 7000 Hz.
-The share of the power from 5000 to 8000 Hz:
+band. In numbers, one pair suits all five about as well as a pair each: effort 0.9 and a corner of
+7000 Hz. The share of the power from 5000 to 8000 Hz:
 
-| Singer | Recording | Before | Now |
+| Singer | Recording | As sung here | Sharper |
 | --- | --- | --- | --- |
 | soprano | −33.7 dB | −43.8 dB | −35.0 dB |
 | alto | −37.7 dB | −42.5 dB | −34.7 dB |
@@ -76,7 +76,16 @@ The share of the power from 5000 to 8000 Hz:
 | baritone | −35.9 dB | −42.6 dB | −35.3 dB |
 | bass | −37.6 dB | −42.8 dB | −36.1 dB |
 
-To measure it again, with the recordings named in the README:
+The five singers are still sung with effort 0.5 and a corner of 2000 Hz. Those voices were judged
+good by ear, and a better number is not a better voice. To hear the sharper pair, set it in
+`singer` in `examples/shared/singers.rs`:
+
+```rust,ignore
+tract.set(EFFORT, 0.9);
+tract.set(CLOSING, 7000.0);
+```
+
+To measure them, with the recordings named in the README:
 
 ```sh
 cargo build --release --example through
@@ -90,8 +99,8 @@ python3 -I scripts/bands.py borrowed sung
 Numbers in bands say how much power is where, not whether it sounds like a person. That takes
 listening.
 
-The faster closing that brightens the top also takes from the bottom: below 500 Hz the alto and
-the tenor now fall well short of their recordings, by 7 dB or more. How long the folds stay open
+The faster closing that brightens the top also takes from the bottom: with it, below 500 Hz the
+alto and the tenor fall well short of their recordings, by 7 dB or more. How long the folds stay open
 was tried from 30 % to 70 % of a cycle and made little difference overall, so it stays at 40 %.
 
 The folds here also take no notice of the tube, and shut the same way on every note.
