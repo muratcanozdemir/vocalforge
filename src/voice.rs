@@ -107,11 +107,13 @@ impl Voice {
         self.controls.set(control, value);
     }
 
+    // ANCHOR: join
     /// Makes this the `n`th of several voices, so that no two waver alike.
     pub fn join(&mut self, n: u32) {
         self.seed = (0x2545_F491 ^ n.wrapping_mul(0x9E37_79B9)) | 1;
         self.start = (f64::from(n) * 0.381_966).fract();
     }
+    // ANCHOR_END: join
 
     fn noise(&mut self) -> f64 {
         random(&mut self.seed)
