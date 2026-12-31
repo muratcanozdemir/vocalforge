@@ -10,6 +10,8 @@ How a voice makes its sounds, and the techniques singers use, built from scratch
 - `web/`: the voice compiled to WebAssembly for those demos
 - `src/`: the voice. `voice.rs` is the buzz of the folds, `tract.rs` the tube above them
 - `examples/sing.rs`: writes a tune, the five singers, their vowels and a chorale as WAV files
+- `examples/shared/technique.rs`, `examples/techniques.rs`: choir and solo techniques, each in
+  versions to compare, and every one of them as a WAV file
 - `examples/pieces.rs`, `scripts/mix.py`: four short pieces for the five, and their mix
 - `scripts/borrow.py`, `examples/through.rs`: play a real singer's source through the tube, and fit
   the tube to them
@@ -30,6 +32,8 @@ node scripts/check_demos.mjs  # every demo, in headless Chrome
 cargo test
 cargo run --release --example sing -- out
 cargo run --release --example pieces -- out && python3 -I scripts/mix.py out
+cargo run --release --example techniques -- out
+cargo run --release --example sing -- out && node scripts/test_wasm.mjs out  # page = examples
 ```
 
 ## Recordings

@@ -18,6 +18,9 @@ The chapters take them apart:
 | [What makes it sound human](04-human.md) | switch the life out of a voice |
 | [Vowels](05-vowels.md) | watch resonances move |
 | [Singing together](06-together.md) | the choir, note by note |
+| [In a choir](07-choir.md) | blend, tune, breathe in turn |
+| [With a coach](08-coaching.md) | tone, onsets, legato, high vowels |
+| [Ring and registers](09-ring-registers.md) | carry over an orchestra, change gear |
 
 It starts where [Signalforge's voice pages](https://muratcanozdemir.github.io/signalforge/) stop.
 All the sound is Rust compiled to WebAssembly, from the

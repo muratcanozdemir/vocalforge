@@ -164,7 +164,13 @@ function figure(parent, caption, height, width = 640) {
 function trace(c, values, y, colour, from = 0, to = c.canvas.width) {
   c.strokeStyle = colour;
   c.beginPath();
-  values.forEach((v, i) => c[i ? "lineTo" : "moveTo"](from + (i / (values.length - 1)) * (to - from), y(v)));
+  // Where there is no value, the line breaks off.
+  let down = false;
+  values.forEach((v, i) => {
+    if (!Number.isFinite(v)) return (down = false);
+    c[down ? "lineTo" : "moveTo"](from + (i / (values.length - 1)) * (to - from), y(v));
+    down = true;
+  });
   c.stroke();
 }
 
@@ -544,8 +550,8 @@ function singers(root, w) {
 }
 
 /** The pitch of a sound every hundredth of a second, in cents from `hz`. */
-function pitches(sound, hz) {
-  const [low, high] = [Math.floor(RATE / (hz * 1.1)), Math.ceil(RATE / (hz * 0.9))];
+function pitches(sound, hz, slowest = 0.9, fastest = 1.1) {
+  const [low, high] = [Math.floor(RATE / (hz * fastest)), Math.ceil(RATE / (hz * slowest))];
   const size = 1024;
   const out = [];
   for (let at = 0; at + size + high < sound.length; at += 480) {
@@ -786,7 +792,172 @@ function choir(root, w) {
   draw();
 }
 
-const DEMOS = { tube, source, singers, life, vowels, choir };
+/* The techniques: each take of `examples/shared/technique.rs` in its versions. */
+
+// In the order of `TAKES`: the buttons, the singers that may be asked and what to draw.
+const TAKES = {
+  tone: { id: 0, versions: ["clear", "breathy", "soft", "loud"], who: [0, 1, 2, 3, 4], picture: "spectrum" },
+  onset: { id: 1, versions: ["balanced", "breathy", "hard"], who: [0, 1, 2, 3, 4], picture: "loudness" },
+  join: { id: 2, versions: ["legato", "staccato", "slide"], who: [0, 1, 2, 3, 4], picture: "pitch" },
+  modify: { id: 3, versions: ["mouth held still", "mouth opening"], who: [1], picture: "loudness" },
+  ring: { id: 4, versions: ["without the ring", "with the ring"], who: [2, 4], picture: "outline" },
+  register: { id: 5, versions: ["chest", "head", "flip half way", "mixed"], who: [1, 2], picture: "spectra" },
+  blend: {
+    id: 6,
+    versions: ["straight, matched", "some vibrato, matched", "wide vibrato, matched", "straight, mouths apart", "some vibrato, mouths apart", "wide vibrato, mouths apart"],
+    who: [0],
+    picture: "spectra",
+  },
+  tuning: { id: 7, versions: ["as a piano", "pure"], who: [0], picture: "beats" },
+  section: { id: 8, versions: ["one to a part", "three to a part"], who: [0], picture: "spectra" },
+  breathing: { id: 9, versions: ["all breathe together", "breathe in turn"], who: [0], picture: "loudness" },
+};
+
+const PICTURES = {
+  spectrum: "How loud each frequency is, up to 8 kHz. Higher is louder; the last one played is drawn solid.",
+  outline: "The outline over the harmonics, up to 8 kHz. Higher is louder; the last one played is drawn solid.",
+  beats: "The first chord, only around 654 Hz, where two singers' harmonics meet: a level that swells and sinks is beating",
+  loudness: "Loudness over time. The last one played is drawn solid.",
+  pitch: "Pitch over time: a line for each semitone. The last one played is drawn solid.",
+  spectra: "Time runs to the right, frequency upward to 5 kHz; darker is louder",
+};
+
+function technique(root, w) {
+  const take = TAKES[root.dataset.take];
+  let who = take.who[0];
+  const row = add(root, "div", { class: "row" });
+  const buttons = add(root, "div", { class: "row" });
+  const picture = figure(root, PICTURES[take.picture], take.picture === "spectra" ? 220 : 170);
+  const made = new Map();
+  // The pictures of the last two versions played: the newest solid, the other faint.
+  let drawn = [];
+  const colours = [ORANGE, BLUE];
+  const loudness = (sound) => {
+    const levels = [];
+    for (let at = 0; at + 960 <= sound.length; at += 960) {
+      levels.push(Math.sqrt(sound.subarray(at, at + 960).reduce((s, x) => s + x * x, 0) / 960));
+    }
+    return levels;
+  };
+  const measure = (sound) => {
+    const { width } = picture.canvas;
+    if (take.picture === "loudness") return loudness(sound);
+    if (take.picture === "beats") {
+      // A narrow band: the sound turned down to nothing at 654 Hz, then smoothed.
+      const keep = Math.exp((-2 * Math.PI * 8) / RATE);
+      let [re, im] = [0, 0];
+      const level = sound.subarray(0, 2.4 * RATE).map((x, i) => {
+        const at = (2 * Math.PI * 654 * i) / RATE;
+        re = keep * re + (1 - keep) * x * Math.cos(at);
+        im = keep * im + (1 - keep) * x * Math.sin(at);
+        return Math.hypot(re, im);
+      });
+      // From when it has settled.
+      return loudness(level.subarray(0.3 * RATE));
+    }
+    if (take.picture === "pitch") {
+      // From the first note's pitch. Silence has none.
+      const root = 440 * 2 ** ((w.held_note(who) - 7 - 69) / 12);
+      const loud = loudness(sound);
+      const quiet = 0.15 * Math.max(...loud);
+      return pitches(sound, root * 2 ** (3.5 / 12), 0.6, 1.4).map((c, i) => (loud[Math.floor(i / 2)] > quiet ? c + 350 : NaN));
+    }
+    if (take.picture === "spectrum" || take.picture === "outline") {
+      // Every harmonic by itself, or the outline over them as in the chapter on the source.
+      const raw = floats(w, w.spectrum(1));
+      const f0 = 440 * 2 ** ((w.held_note(who) - 69) / 12);
+      const reach = take.picture === "outline" ? Math.ceil((0.55 * f0) / (8000 / raw.length)) : 3;
+      return [...raw].map((_, i) => raw.subarray(Math.max(0, i - reach), i + reach + 1).reduce((m, v) => Math.max(m, v), -999));
+    }
+    // A column of spectrum for every few pixels.
+    const columns = width / 4;
+    const all = floats(w, w.spectrogram(columns));
+    const tall = all.length / columns;
+    return [...Array(columns).keys()].map((i) => all.subarray(i * tall, (i + 1) * tall));
+  };
+  const draw = (seconds, length) => {
+    const { width, height } = picture.canvas;
+    picture.begin();
+    if (!drawn.length) {
+      mark(picture, "Press a play button to see the sound", width / 2, height / 2);
+      return;
+    }
+    const ink = getComputedStyle(picture.canvas).color;
+    if (take.picture === "spectra") {
+      const columns = drawn[0].data;
+      const top = Math.max(...columns.map((c) => Math.max(...c)));
+      picture.fillStyle = drawn[0].colour;
+      columns.forEach((column, i) => {
+        const tall = (height - 18) / column.length;
+        column.forEach((v, k) => {
+          picture.globalAlpha = Math.max(0, Math.min(1, 1.2 - (top - v) / 45));
+          picture.fillRect(i * 4, height - 18 - (k + 1) * tall, 4, tall + 0.5);
+        });
+      });
+      picture.globalAlpha = 1;
+      picture.fillStyle = ink;
+      mark(picture, drawn[0].name, 4, height - 4, "left");
+    } else {
+      let y;
+      if (take.picture === "loudness" || take.picture === "beats") {
+        const top = Math.max(...drawn.flatMap((d) => d.data));
+        y = (v) => height - 22 - (v / top) * (height - 34);
+      } else if (take.picture === "pitch") {
+        y = (v) => Math.min(height - 20, Math.max(2, height - 30 - (v / 800) * (height - 40)));
+        picture.globalAlpha = 0.15;
+        for (let cents = 0; cents <= 700; cents += 100) picture.fillRect(0, y(cents), width, 1);
+        picture.globalAlpha = 1;
+      } else {
+        hertz(picture, 8000, 1000);
+        const top = Math.max(...drawn.map((d) => Math.max(...d.data)));
+        y = (v) => Math.min(height - 20, 10 + ((top - v) / 70) * (height - 30));
+      }
+      const longest = Math.max(...drawn.map((d) => d.data.length));
+      drawn.toReversed().forEach((d) => {
+        picture.globalAlpha = d === drawn[0] ? 1 : 0.35;
+        picture.lineWidth = d === drawn[0] ? 2.5 : 1.5;
+        trace(picture, d.data, y, d.colour, 0, (width * d.data.length) / longest);
+      });
+      picture.globalAlpha = 1;
+      drawn.forEach((d, i) => {
+        picture.fillStyle = d.colour;
+        picture.textAlign = "right";
+        picture.fillText(d.name, width - 4 - i * 220, 14);
+      });
+    }
+    if (seconds != null && ["loudness", "pitch", "spectra"].includes(take.picture)) {
+      picture.fillStyle = ink;
+      picture.fillRect((seconds / length) * width, 0, 2, height - 18);
+    }
+  };
+  const hear = (version) => (b) =>
+    busy(b, () => {
+      const key = `${who} ${version}`;
+      if (!made.has(key)) {
+        const sound = floats(w, w.technique(take.id, version, who));
+        const data = measure(sound);
+        made.set(key, { sound, data, name: take.versions[version], colour: colours[version % 2] });
+      }
+      const next = made.get(key);
+      drawn = [next, ...drawn.filter((d) => d !== next)].slice(0, 2);
+      if (drawn[1]) drawn[1] = { ...drawn[1], colour: next.colour === ORANGE ? BLUE : ORANGE };
+      const length = next.sound.length / RATE;
+      // Draw the longest of the pictures over the same width.
+      play(root, [next.sound], [1], (t) => draw(t, (length * Math.max(...drawn.map((d) => d.data.length))) / next.data.length));
+    });
+  if (take.who.length > 1) {
+    select(row, "Singer", take.who.map((i) => SINGERS[i]), (i) => {
+      stopSound();
+      who = take.who[i];
+      drawn = [];
+      draw();
+    });
+  }
+  take.versions.forEach((name, version) => button(buttons, `▶ ${name}`, hear(version), "play"));
+  draw();
+}
+
+const DEMOS = { tube, source, singers, life, vowels, choir, technique };
 
 for (const root of document.querySelectorAll(".demo")) {
   wasm

@@ -22,11 +22,16 @@ const OPENING: f64 = 0.4;
 /// stays at nothing. The lips radiate the change in flow, so that is what is made here. It ends
 /// in a sharp jump, rounded like the saw's so that it does not alias.
 pub fn glottis(phase: f64, step: f64, closing: f64) -> f64 {
-    let shut = OPENING + closing;
-    let slope = if phase < OPENING {
-        0.5 * PI / OPENING * (PI * phase / OPENING).sin()
+    pulse(phase, step, OPENING, closing)
+}
+
+/// [`glottis`] with the folds opening for any share of the cycle.
+fn pulse(phase: f64, step: f64, opening: f64, closing: f64) -> f64 {
+    let shut = opening + closing;
+    let slope = if phase < opening {
+        0.5 * PI / opening * (PI * phase / opening).sin()
     } else if phase < shut {
-        -0.5 * PI / closing * (0.5 * PI * (phase - OPENING) / closing).sin()
+        -0.5 * PI / closing * (0.5 * PI * (phase - opening) / closing).sin()
     } else {
         0.0
     };
@@ -46,6 +51,13 @@ const DRIFT: f64 = 8.0;
 const SWELL: f64 = 0.35;
 /// How far below a note a singer starts it, in cents.
 const SCOOP: f64 = 40.0;
+
+// ANCHOR: head
+/// The cycle of a light "head" voice: how long the folds take to open and to close, as shares.
+/// They are then apart for nearly all of it, and close gently.
+const HEAD_OPENING: f64 = 0.55;
+const HEAD_CLOSING: f64 = 0.4;
+// ANCHOR_END: head
 
 #[derive(Clone, Copy, Default)]
 struct Singer {
@@ -97,6 +109,12 @@ pub struct Voice {
     seed: u32,
     /// Where in its swing this voice's vibrato starts.
     start: f64,
+    /// What a singer does on purpose: see [`Voice::bend`] and the methods after it.
+    bend: f64,
+    voicing: f64,
+    air: f64,
+    onset: Option<f64>,
+    head: f64,
 }
 
 impl Voice {
@@ -114,6 +132,11 @@ impl Voice {
             turn: 0,
             seed: 0x2545_F491,
             start: 0.0,
+            bend: 0.0,
+            voicing: 1.0,
+            air: 1.0,
+            onset: None,
+            head: 0.0,
         }
     }
 
@@ -136,6 +159,43 @@ impl Voice {
     }
     // ANCHOR_END: join
 
+    // ANCHOR: technique
+    /// Moves every note's pitch by `cents`, to tune a chord or to slide from note to note.
+    pub fn bend(&mut self, cents: f64) {
+        if cents.is_finite() {
+            self.bend = cents.clamp(-4800.0, 4800.0);
+        }
+    }
+
+    /// How much of the buzz there is beside the breath: 1 is as usual, 0 is breath alone.
+    pub fn voiced(&mut self, share: f64) {
+        if share.is_finite() {
+            self.voicing = share.clamp(0.0, 1.0);
+        }
+    }
+
+    /// How much breath, in times the usual most that the breath control gives.
+    pub fn airy(&mut self, times: f64) {
+        if times.is_finite() {
+            self.air = times.clamp(0.0, 8.0);
+        }
+    }
+
+    /// How long the notes that begin from now on take to swell. `None` is each singer's habit.
+    pub fn onset(&mut self, seconds: Option<f64>) {
+        self.onset = seconds
+            .filter(|s| s.is_finite())
+            .map(|s| s.clamp(0.002, 2.0));
+    }
+
+    /// From 0, the full "chest" voice the singers use, to 1, a light "head" voice.
+    pub fn head(&mut self, share: f64) {
+        if share.is_finite() {
+            self.head = share.clamp(0.0, 1.0);
+        }
+    }
+    // ANCHOR_END: technique
+
     fn noise(&mut self) -> f64 {
         random(&mut self.seed)
     }
@@ -148,7 +208,11 @@ impl Voice {
         let rate = self.sample_rate;
         // More effort, faster closing, more high harmonics.
         let closing = 0.3 - 0.22 * c.get(EFFORT);
-        let breath = c.get(BREATH) * self.noise();
+        // Towards a head voice the folds are apart for longer and close more gently.
+        let (voicing, bend) = (self.voicing, self.bend);
+        let opening = OPENING + (HEAD_OPENING - OPENING) * self.head;
+        let closing = closing + (HEAD_CLOSING - closing) * self.head;
+        let breath = c.get(BREATH) * self.air * self.noise();
         let release = 1.0 / (0.06 * rate);
         let mut sum = 0.0;
         for s in self.singers.iter_mut().filter(|s| s.held || s.level > 0.0) {
@@ -169,7 +233,7 @@ impl Voice {
             s.vibrato = (s.vibrato + c.get(VIBRATO_HZ) * (1.0 + 0.12 * speed) / rate).fract();
             let swing = c.get(VIBRATO) * (1.0 + 0.35 * depth) * (TAU * s.vibrato).sin();
             let scoop = scooping * SCOOP * (-s.age / (0.07 * rate)).exp();
-            let cents = grown * swing + DRIFT * drift - scoop;
+            let cents = grown * swing + DRIFT * drift - scoop + bend;
             let step = frequency(s.note) * (cents / 1200.0).exp2() * (1.0 + s.jitter) / rate;
             s.phase += step;
             if s.phase >= 1.0 {
@@ -180,7 +244,7 @@ impl Voice {
             }
             s.age += 1.0;
             // Breath is heard mostly while the folds are apart.
-            let open = if s.phase < OPENING + closing {
+            let open = if s.phase < opening + closing {
                 1.0
             } else {
                 0.2
@@ -188,7 +252,7 @@ impl Voice {
             sum += s.level
                 * (1.0 + SWELL * swell)
                 * (1.0 + s.shimmer)
-                * (glottis(s.phase, step, closing) + open * breath);
+                * (voicing * pulse(s.phase, step, opening, closing) + open * breath);
         }
         sum
     }
@@ -212,7 +276,7 @@ impl Voice {
         let vibrato = (slot as f64 * 0.618_034 + self.start).fract();
         // No two notes are taken up equally fast: 70 to 130 ms.
         let seconds = 0.1 + 0.03 * random(&mut self.seed);
-        let attack = 1.0 / (seconds * self.sample_rate);
+        let attack = 1.0 / (self.onset.unwrap_or(seconds) * self.sample_rate);
         let s = &mut self.singers[slot];
         (s.note, s.held, s.force, s.age) = (note, true, 0.3 + 0.7 * velocity.min(1.0), 0.0);
         (s.vibrato, s.attack) = (vibrato, attack);

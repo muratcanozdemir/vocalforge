@@ -27,6 +27,7 @@ jobs:
       - run: cargo run --locked --release --example sing -- "$RUNNER_TEMP/out"
       - run: cargo run --locked --release --example pieces -- "$RUNNER_TEMP/out"
       - run: cargo run --locked --release --example glide -- "$RUNNER_TEMP/out"
+      - run: cargo run --locked --release --example techniques -- "$RUNNER_TEMP/out"
       - run: python3 -m py_compile scripts/*.py
 
   book:
@@ -64,6 +65,7 @@ jobs:
       # A listing whose file or anchor is gone would otherwise only warn.
       - run: '! grep -rn "{{#include" book/*.html'
       - run: cargo run --locked --release --example sing -- "$RUNNER_TEMP/out"
+      - run: cargo run --locked --release --example techniques -- "$RUNNER_TEMP/out"
       - run: node scripts/test_wasm.mjs "$RUNNER_TEMP/out"
       - run: node scripts/check_demos.mjs
       - name: Keep the book for Pages

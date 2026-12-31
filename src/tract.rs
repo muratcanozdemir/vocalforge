@@ -276,6 +276,31 @@ impl Tract {
         }
     }
 
+    /// Moves every note's pitch, as [`Voice::bend`] does.
+    pub fn bend(&mut self, cents: f64) {
+        self.voice.bend(cents);
+    }
+
+    /// Sets how much of the buzz there is beside the breath, as [`Voice::voiced`] does.
+    pub fn voiced(&mut self, share: f64) {
+        self.voice.voiced(share);
+    }
+
+    /// Sets how much breath, as [`Voice::airy`] does.
+    pub fn airy(&mut self, times: f64) {
+        self.voice.airy(times);
+    }
+
+    /// Sets how long new notes take to swell, as [`Voice::onset`] does.
+    pub fn onset(&mut self, seconds: Option<f64>) {
+        self.voice.onset(seconds);
+    }
+
+    /// Lightens the voice, as [`Voice::head`] does.
+    pub fn head(&mut self, share: f64) {
+        self.voice.head(share);
+    }
+
     /// Moves the tune on one sample.
     fn sing(&mut self) {
         let plays = self.controls.get(PLAYS).round() as usize;
