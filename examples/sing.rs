@@ -18,6 +18,83 @@ const SINGERS: [(&str, u8, f64, [f64; 8]); 5] = [
     ("bass", 48, 18.5, [1.3, 0.3, 0.8, 0.3, 3.2, 3.1, 4.8, 0.8]),
 ];
 
+/// The shapes for "e", "i", "o" and "u" that `scripts/vowels.py` derived, in the order of
+/// `SINGERS`, which has their "a".
+#[rustfmt::skip]
+const VOWEL_SHAPES: [[[f64; 8]; 4]; 5] = [
+    // soprano
+    [
+        [0.7, 0.4, 2.4, 0.4, 1.1, 0.5, 5.5, 8.0],
+        [0.2, 0.2, 2.8, 1.1, 1.3, 0.3, 4.1, 8.0],
+        [1.6, 0.4, 0.7, 0.2, 2.6, 3.9, 7.0, 0.9],
+        [2.0, 0.3, 0.8, 0.5, 3.5, 3.4, 7.0, 1.0],
+    ],
+    // alto
+    [
+        [1.4, 1.3, 3.3, 2.7, 2.8, 1.4, 1.8, 0.7],
+        [3.9, 6.9, 8.0, 0.9, 1.3, 0.2, 1.0, 2.4],
+        [7.3, 0.4, 0.9, 1.5, 7.9, 8.0, 8.0, 1.1],
+        [8.0, 0.2, 0.3, 0.2, 0.5, 1.2, 2.5, 0.2],
+    ],
+    // tenor
+    [
+        [7.7, 4.0, 5.7, 2.6, 3.0, 1.6, 3.0, 3.2],
+        [0.2, 0.4, 4.5, 3.9, 8.0, 1.3, 0.7, 0.3],
+        [8.0, 0.8, 0.9, 1.0, 6.6, 7.4, 8.0, 0.7],
+        [8.0, 0.2, 0.4, 0.2, 0.5, 1.3, 3.0, 0.2],
+    ],
+    // baritone
+    [
+        [1.8, 2.3, 4.3, 1.6, 2.4, 0.8, 0.9, 1.8],
+        [1.0, 1.8, 8.0, 6.9, 4.9, 0.2, 0.4, 0.6],
+        [8.0, 1.8, 1.0, 0.7, 7.4, 8.0, 4.4, 0.9],
+        [8.0, 0.2, 0.2, 0.2, 1.3, 0.3, 0.5, 0.2],
+    ],
+    // bass
+    [
+        [1.3, 0.6, 3.8, 1.1, 1.8, 0.5, 1.9, 1.4],
+        [0.5, 0.3, 8.0, 4.2, 3.4, 0.2, 0.6, 0.4],
+        [6.0, 0.4, 1.3, 0.7, 7.7, 5.8, 8.0, 0.9],
+        [8.0, 0.2, 0.4, 0.2, 1.8, 0.4, 1.2, 0.2],
+    ],
+];
+
+/// One singer through "a", "e", "i", "o" and "u" on one note, without a break, as loud as `line`.
+fn vowels(part: usize, note: u8) -> Vec<f64> {
+    let (_, _, length, a) = SINGERS[part];
+    let mut tract = Tract::new(f64::from(RATE));
+    tract.set(LENGTH, length);
+    tract.set(VIBRATO, 25.0);
+    let mut samples = Vec::new();
+    for (i, areas) in [a].into_iter().chain(VOWEL_SHAPES[part]).enumerate() {
+        for (place, area) in areas.into_iter().enumerate() {
+            tract.set(place, area);
+        }
+        if i == 0 {
+            tract.note_on(note, 0.8);
+        }
+        samples.extend((0..3 * RATE / 2).map(|_| tract.advance()));
+    }
+    tract.note_off(note);
+    samples.extend((0..RATE / 2).map(|_| tract.advance()));
+    level(samples)
+}
+
+/// At the same power as every other singer.
+fn level(samples: Vec<f64>) -> Vec<f64> {
+    let power = samples.iter().map(|s| s * s).sum::<f64>() / samples.len() as f64;
+    samples.iter().map(|s| s / power.sqrt()).collect()
+}
+
+/// The singers together, as loud as they can be without clipping.
+fn mix(lines: &[Vec<f64>]) -> Vec<f64> {
+    let mix: Vec<f64> = (0..lines[0].len())
+        .map(|i| lines.iter().map(|l| l[i]).sum())
+        .collect();
+    let peak = mix.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
+    mix.iter().map(|s| 0.9 * s / peak).collect()
+}
+
 /// A short chorale written for these five: each chord's notes in the order of `SINGERS`, and its
 /// length in seconds.
 #[rustfmt::skip]
@@ -65,17 +142,7 @@ fn line(part: usize) -> Vec<f64> {
         tract.note_off(old);
     }
     sing(&mut tract, 0.5);
-    let power = samples.iter().map(|s| s * s).sum::<f64>() / samples.len() as f64;
-    samples.iter().map(|s| s / power.sqrt()).collect()
-}
-
-fn choir() -> Vec<f64> {
-    let lines: Vec<Vec<f64>> = (0..SINGERS.len()).map(line).collect();
-    let mix: Vec<f64> = (0..lines[0].len())
-        .map(|i| lines.iter().map(|l| l[i]).sum())
-        .collect();
-    let peak = mix.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
-    mix.iter().map(|s| 0.9 * s / peak).collect()
+    level(samples)
 }
 
 fn wav(samples: &[f64]) -> Vec<u8> {
@@ -130,6 +197,15 @@ fn main() -> io::Result<()> {
             .collect();
         fs::write(dir.join(format!("{name}.wav")), wav(&samples))?;
     }
-    fs::write(dir.join("choir.wav"), wav(&choir()))?;
+    let chorale: Vec<Vec<f64>> = (0..SINGERS.len()).map(line).collect();
+    fs::write(dir.join("choir.wav"), wav(&mix(&chorale)))?;
+    // Each on their own held note, then all on the chorale's last chord.
+    for (part, (name, note, ..)) in SINGERS.into_iter().enumerate() {
+        let alone = mix(&[vowels(part, note)]);
+        fs::write(dir.join(format!("{name}-vowels.wav")), wav(&alone))?;
+    }
+    let chord = CHORALE[CHORALE.len() - 1].0;
+    let together: Vec<Vec<f64>> = (0..SINGERS.len()).map(|p| vowels(p, chord[p])).collect();
+    fs::write(dir.join("choir-vowels.wav"), wav(&mix(&together)))?;
     Ok(())
 }
