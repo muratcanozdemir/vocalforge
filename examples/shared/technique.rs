@@ -4,7 +4,7 @@
 use vocalforge::glide::{Shape, resonances, way};
 use vocalforge::instrument::{Instrument, frequency};
 use vocalforge::output::limit;
-use vocalforge::tract::{BREATH, CLOSING, EFFORT, LENGTH, PLACES, Tract, VIBRATO};
+use vocalforge::tract::{BREATH, CLOSING, EFFORT, LENGTH, PLACES, Tract, VIBRATO, VOLUME};
 use vocalforge::voice::Life;
 
 use super::music::{CHORALE, RATE};
@@ -12,7 +12,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 11] = [
+pub const TAKES: [(&str, usize, &[usize]); 14] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -24,6 +24,9 @@ pub const TAKES: [(&str, usize, &[usize]); 11] = [
     ("section", 2, &[0]),
     ("breathing", 2, &[0]),
     ("overtone", 2, &[4]),
+    ("stops", 3, &[0, 1, 2, 3, 4]),
+    ("hisses", 3, &[0, 1, 2, 3, 4]),
+    ("ending", 2, &[0]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -504,6 +507,171 @@ fn overtone(who: usize, version: usize) -> Vec<f64> {
     at_power(out, 0.1)
 }
 
+// ANCHOR: places
+/// Where each consonant is made, as a share of the way from the folds to the lips.
+pub const LIPS_AT: f64 = 1.0;
+pub const TEETH_AT: f64 = 0.96;
+pub const RIDGE_AT: f64 = 0.87;
+pub const PALATE_AT: f64 = 0.80;
+pub const VELUM_AT: f64 = 0.55;
+
+/// A consonant: where it is made, how narrow the place is, how strong its noise, and the colour
+/// of that noise as [`Tract::hiss`] takes it.
+#[derive(Clone, Copy)]
+pub struct Consonant {
+    pub at: f64,
+    pub area: f64,
+    pub strength: f64,
+    pub colour: (f64, f64),
+}
+
+const fn consonant(at: f64, area: f64, strength: f64, colour: (f64, f64)) -> Consonant {
+    Consonant {
+        at,
+        area,
+        strength,
+        colour,
+    }
+}
+
+/// The plosives "p", "t" and "k", which shut the mouth for a moment.
+pub const STOPS: [Consonant; 3] = [
+    consonant(LIPS_AT, 0.001, 4.0, (900.0, 0.7)),
+    consonant(RIDGE_AT, 0.001, 8.0, (4500.0, 1.0)),
+    consonant(VELUM_AT, 0.001, 6.0, (2000.0, 3.0)),
+];
+/// The fricatives "f", "s" and "sh", which only narrow it.
+pub const HISSES: [Consonant; 3] = [
+    consonant(TEETH_AT, 0.25, 3.5, (7000.0, 0.3)),
+    consonant(RIDGE_AT, 0.15, 9.0, (6500.0, 2.0)),
+    consonant(PALATE_AT, 0.25, 5.0, (2800.0, 2.0)),
+];
+// ANCHOR_END: places
+
+/// The seconds a mouth is held shut, its burst lasts, and the breath after it before the folds
+/// begin.
+pub const SHUT: f64 = 0.09;
+const BURST: f64 = 0.012;
+const PUFF: f64 = 0.04;
+/// The seconds a fricative lasts, and the mouth takes to open after a consonant.
+pub const HISS: f64 = 0.16;
+const OPENS: f64 = 0.04;
+
+/// The area a squeezed place has `t` seconds after it lets go: none once it is as wide as the
+/// widest the tube gets.
+fn letting_go(from: f64, t: f64) -> Option<f64> {
+    (t < OPENS).then(|| from + 8.0 * (t / OPENS).powi(2))
+}
+
+// ANCHOR: stop
+/// One "pa", "ta" or "ka": shut, burst, a breath, and the vowel as the mouth opens.
+fn plosive(tract: &mut Tract, out: &mut Vec<f64>, note: u8, stop: Consonant) {
+    let Consonant {
+        at,
+        area,
+        strength,
+        colour,
+    } = stop;
+    tract.pinch(Some((at, area)));
+    run(tract, out, SHUT, |_, _| {});
+    tract.voiced(0.0);
+    tract.onset(Some(0.008));
+    tract.note_on(note, 0.8);
+    run(tract, out, PUFF, |tract, t| {
+        tract.pinch(letting_go(0.05, t).map(|area| (at, area)));
+        tract.hiss(at, if t < BURST { strength } else { 0.0 }, colour);
+    });
+    run(tract, out, 0.45, |tract, t| {
+        tract.pinch(letting_go(0.05, t + PUFF).map(|area| (at, area)));
+        tract.voiced((t / 0.02).min(1.0));
+    });
+    tract.note_off(note);
+}
+// ANCHOR_END: stop
+
+// ANCHOR: fricative
+/// One "fa", "sa" or "sha": the noise of the narrow place, then the vowel.
+fn fricative(tract: &mut Tract, out: &mut Vec<f64>, note: u8, hiss: Consonant) {
+    let Consonant {
+        at,
+        area,
+        strength,
+        colour,
+    } = hiss;
+    tract.pinch(Some((at, area)));
+    run(tract, out, HISS, |tract, t| {
+        let swell = (t / 0.05).min(1.0).min((HISS - t) / 0.03);
+        tract.hiss(at, strength * swell, colour);
+    });
+    tract.hiss(at, 0.0, colour);
+    tract.onset(Some(0.02));
+    tract.note_on(note, 0.8);
+    run(tract, out, 0.45, |tract, t| {
+        tract.pinch(letting_go(area, t).map(|area| (at, area)));
+    });
+    tract.note_off(note);
+}
+// ANCHOR_END: fricative
+
+/// A consonant and "a", three times over.
+fn syllables(who: usize, version: usize, stops: bool) -> Vec<f64> {
+    let note = SINGERS[who].1;
+    let mut tract = singer(who, RATE);
+    tract.set(VIBRATO, 0.0);
+    // Turned down, so that the loudest vowels stay clear of the limiter.
+    tract.set(VOLUME, 0.3);
+    let mut out = Vec::new();
+    for _ in 0..3 {
+        if stops {
+            plosive(&mut tract, &mut out, note, STOPS[version]);
+        } else {
+            fricative(&mut tract, &mut out, note, HISSES[version]);
+        }
+        run(&mut tract, &mut out, 0.2, |_, _| {});
+    }
+    out
+}
+
+// ANCHOR: ragged
+/// How long before or after the beat each singer makes the last "t" when nobody watches the
+/// conductor.
+pub const RAGGED: [f64; 5] = [-0.11, 0.05, -0.02, 0.12, 0.01];
+// ANCHOR_END: ragged
+
+/// The seconds into the take at which the choir means to close on "t".
+pub const BEAT_T: f64 = 2.0;
+
+/// The first chord, closed with a "t": all on the beat, or each in their own time.
+fn ending(version: usize) -> Vec<f64> {
+    choir(
+        (0..SINGERS.len())
+            .map(|part| {
+                let mut m = member(part, 0);
+                let note = CHORDS[0].0[part];
+                let late = if version == 0 { 0.0 } else { RAGGED[part] };
+                let Consonant {
+                    at,
+                    area,
+                    strength,
+                    colour,
+                } = STOPS[1];
+                let mut out = Vec::new();
+                m.tract.note_on(note, 0.8);
+                run(&mut m.tract, &mut out, BEAT_T + late - SHUT, |_, _| {});
+                // The tongue shuts off the note, the folds stop, and the tongue lets go.
+                m.tract.pinch(Some((at, area)));
+                m.tract.note_off(note);
+                run(&mut m.tract, &mut out, SHUT, |_, _| {});
+                run(&mut m.tract, &mut out, 0.4 - late, |tract, t| {
+                    tract.pinch(letting_go(0.05, t).map(|area| (at, area)));
+                    tract.hiss(at, if t < BURST { strength } else { 0.0 }, colour);
+                });
+                out
+            })
+            .collect(),
+    )
+}
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -525,6 +693,9 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "tuning" => tuning(version),
         "section" => section(version),
         "breathing" => breathing(version),
-        _ => overtone(who, version),
+        "overtone" => overtone(who, version),
+        "stops" => syllables(who, version, true),
+        "hisses" => syllables(who, version, false),
+        _ => ending(version),
     }
 }

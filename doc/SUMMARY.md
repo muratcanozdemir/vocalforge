@@ -20,3 +20,4 @@
 # More voices
 
 - [10. Overtone singing](10-overtone.md)
+- [11. Consonants](11-consonants.md)

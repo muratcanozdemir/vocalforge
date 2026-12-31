@@ -134,17 +134,38 @@ impl Tube {
 
     /// Shapes the tube from areas at places spaced evenly from the folds to the lips.
     pub fn shape(&mut self, areas: &[f64; PLACES], sections: usize) {
+        self.pinched(areas, sections, None);
+    }
+
+    // ANCHOR: pinch
+    /// As [`Tube::shape`], but squeezed to no more than an area at one point, given as the share
+    /// of the way from the folds to the lips: where the tongue or the lips make a consonant.
+    pub fn pinched(&mut self, areas: &[f64; PLACES], sections: usize, pinch: Option<(f64, f64)>) {
         self.sections = sections.clamp(2, MOST);
         let area = |i: usize| {
             let at = i as f64 / (self.sections - 1) as f64 * (PLACES - 1) as f64;
             let below = (at as usize).min(PLACES - 2);
-            areas[below] + (at - below as f64) * (areas[below + 1] - areas[below])
+            let open = areas[below] + (at - below as f64) * (areas[below + 1] - areas[below]);
+            match pinch {
+                Some((point, most)) if i == section(point, self.sections) => open.min(most),
+                _ => open,
+            }
         };
         for i in 0..self.sections - 1 {
             let (here, next) = (area(i), area(i + 1));
             self.turned[i] = (here - next) / (here + next);
         }
     }
+    // ANCHOR_END: pinch
+
+    // ANCHOR: hiss
+    /// Adds a sound made inside the tube, at a point given as for [`Tube::pinched`]: the rush of
+    /// air through a narrow place. It runs on towards the lips from there.
+    pub fn stir(&mut self, point: f64, input: f64) {
+        let just_past = section(point, self.sections) + 1;
+        self.out[just_past.min(self.sections - 1)] += input;
+    }
+    // ANCHOR_END: hiss
 
     // ANCHOR: purse
     /// Purses the lips, from 0, as usual, to 1: a smaller, longer opening lets less of a wave
@@ -184,6 +205,11 @@ impl Tube {
 }
 // ANCHOR_END: tube
 
+/// Which of `sections` lies a share `point` of the way from the folds to the lips.
+fn section(point: f64, sections: usize) -> usize {
+    (point.clamp(0.0, 1.0) * (sections - 1) as f64).round() as usize
+}
+
 impl Default for Tube {
     fn default() -> Self {
         Tube {
@@ -196,6 +222,20 @@ impl Default for Tube {
         }
     }
 }
+
+// ANCHOR: band
+/// A band-pass filter about `hz`: what it takes of the new noise, and of its last two outputs.
+fn band(hz: f64, sharp: f64, sample_rate: f64) -> [f64; 3] {
+    let at = TAU * hz / sample_rate;
+    let width = at.sin() / (2.0 * sharp);
+    let whole = 1.0 + width;
+    [
+        width / whole,
+        -2.0 * at.cos() / whole,
+        (1.0 - width) / whole,
+    ]
+}
+// ANCHOR_END: band
 
 // ANCHOR: closing
 /// How much of the new each sample adds to a buzz rounded off above `hz`.
@@ -230,6 +270,13 @@ pub struct Tract {
     /// How much of that wandering shows, from 0 to 1.
     loose: f64,
     seed: u32,
+    /// Where the mouth is squeezed and to what area, and how strong the noise made where.
+    pinch: Option<(f64, f64)>,
+    hiss: (f64, f64),
+    hiss_seed: u32,
+    /// The filter that colours the noise, and its last two inputs and outputs.
+    colour: [f64; 3],
+    hissed: [f64; 4],
 }
 
 impl Tract {
@@ -271,6 +318,11 @@ impl Tract {
             wobble: [0.0; PLACES],
             loose: 1.0,
             seed: 0x9E37_79B9,
+            pinch: None,
+            hiss: (0.0, 0.0),
+            hiss_seed: 0x6C07_8965,
+            colour: band(4000.0, 1.0, sample_rate),
+            hissed: [0.0; 4],
         }
     }
 
@@ -289,6 +341,21 @@ impl Tract {
     pub fn loosen(&mut self, amount: f64) {
         if amount.is_finite() {
             self.loose = amount.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Squeezes the mouth, as [`Tube::pinched`] does, until told otherwise.
+    pub fn pinch(&mut self, pinch: Option<(f64, f64)>) {
+        self.pinch = pinch.filter(|(at, most)| at.is_finite() && *most > 0.0);
+    }
+
+    /// Makes noise of a strength at a point of the tube, until told otherwise: 0 is none. The
+    /// noise is loudest near `hz`, and the lower `sharp` is the wider it spreads about it.
+    pub fn hiss(&mut self, point: f64, strength: f64, (hz, sharp): (f64, f64)) {
+        if [point, strength, hz, sharp].iter().all(|x| x.is_finite()) {
+            self.hiss = (point, strength.clamp(0.0, 40.0));
+            let hz = hz.clamp(20.0, 0.45 * self.sample_rate);
+            self.colour = band(hz, sharp.clamp(0.1, 20.0), self.sample_rate);
         }
     }
 
@@ -403,10 +470,22 @@ impl Instrument for Tract {
                 *area *= (1.0 + self.loose * WOBBLE * *w).max(0.5);
             }
             // ANCHOR_END: wobble
-            self.tube.shape(&shape, sections);
+            self.tube.pinched(&shape, sections, self.pinch);
         }
         self.clock = (self.clock + 1) % 32;
         self.buzz += self.round * (self.voice.buzz() - self.buzz);
+        let (point, strength) = self.hiss;
+        if strength > 0.0 {
+            self.hiss_seed ^= self.hiss_seed << 13;
+            self.hiss_seed ^= self.hiss_seed >> 17;
+            self.hiss_seed ^= self.hiss_seed << 5;
+            let noise = f64::from(self.hiss_seed) / f64::from(u32::MAX) * 2.0 - 1.0;
+            let [gain, once, twice] = self.colour;
+            let [x1, x2, y1, y2] = self.hissed;
+            let coloured = gain * (noise - x2) - once * y1 - twice * y2;
+            self.hissed = [noise, x1, coloured, y1];
+            self.tube.stir(point, strength * coloured);
+        }
         self.soft += self.take * (self.tube.advance(self.buzz) - self.soft);
         0.035 * self.controls.get(VOLUME) * self.soft
     }

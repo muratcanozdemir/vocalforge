@@ -812,6 +812,9 @@ const TAKES = {
   section: { id: 8, versions: ["one to a part", "three to a part"], who: [0], picture: "spectra" },
   breathing: { id: 9, versions: ["all breathe together", "breathe in turn"], who: [0], picture: "loudness" },
   overtone: { id: 10, versions: ["plain drone", "whistled tune"], who: [4], picture: "spectra" },
+  stops: { id: 11, versions: ["pa", "ta", "ka"], who: [0, 1, 2, 3, 4], picture: "spectra" },
+  hisses: { id: 12, versions: ["fa", "sa", "sha"], who: [0, 1, 2, 3, 4], picture: "spectra" },
+  ending: { id: 13, versions: ["all on the beat", "each in their own time"], who: [0], picture: "loudness" },
 };
 
 const PICTURES = {

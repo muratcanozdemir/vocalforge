@@ -20,7 +20,8 @@ mod music;
 #[path = "../examples/shared/technique.rs"]
 mod technique;
 use technique::{
-    CHORDS, CLIMB, DRONE, NOTE, OVERTONES, TAKES, WHISTLED, leaned, modified, pure, ringing, take,
+    BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, TAKES, WHISTLED, leaned, modified,
+    pure, ringing, take,
 };
 
 const RATE: f64 = 48_000.0;
@@ -302,4 +303,75 @@ fn the_mouth_picks_one_harmonic_out_of_the_drone() {
         println!("note {i} harmonic {n}: plain {a:.1} whistled {b:.1}");
         assert!(b > 8.0 && a < 3.0, "{i}: {a} {b}");
     }
+}
+
+/// Where the weight of a stretch of sound lies, in Hz.
+fn middle(sound: &[f64]) -> f64 {
+    let n = 4096;
+    let mut re: Vec<f64> = (0..n)
+        .map(|i| sound.get(i).copied().unwrap_or(0.0))
+        .collect();
+    let mut im = vec![0.0; n];
+    fft(&mut re, &mut im);
+    let power = |k: usize| re[k] * re[k] + im[k] * im[k];
+    let weighted: f64 = (10..n / 3).map(|k| power(k) * k as f64).sum();
+    weighted / (10..n / 3).map(power).sum::<f64>() * RATE / n as f64
+}
+
+#[test]
+fn each_plosive_shuts_the_mouth_and_bursts_in_its_own_colour() {
+    for who in 0..5 {
+        let [p, t, k] = [0, 1, 2].map(|v| {
+            let sound = take(which("stops"), v, who);
+            let burst = part(&sound, SHUT, SHUT + 0.012);
+            // Nothing is heard while the mouth is shut.
+            assert!(
+                rms(part(&sound, 0.0, SHUT - 0.005)) < 0.01 * rms(burst),
+                "{who} {v}"
+            );
+            middle(burst)
+        });
+        assert!(
+            p < 1200.0 && k > 1.4 * p && t > 1.4 * k,
+            "{who}: {p} {k} {t}"
+        );
+    }
+}
+
+#[test]
+fn s_is_higher_than_sh_and_f_is_faint() {
+    for who in 0..5 {
+        let [f, s, sh] = [0, 1, 2].map(|v| {
+            let sound = take(which("hisses"), v, who);
+            let noise = part(&sound, 0.04, HISS - 0.04).to_vec();
+            (middle(&noise), rms(&noise))
+        });
+        assert!(s.0 > sh.0 + 1000.0, "{who}: {} {}", s.0, sh.0);
+        assert!(
+            f.1 < 0.7 * s.1 && f.1 < 0.7 * sh.1,
+            "{who}: {} {} {}",
+            f.1,
+            s.1,
+            sh.1
+        );
+    }
+}
+
+#[test]
+fn a_ragged_ending_takes_longer_than_one_together() {
+    let [together, ragged] = [0, 1].map(|v| take(which("ending"), v, 0));
+    // How long the chord takes to die, from three quarters of its level to a fifth.
+    let dying = |sound: &[f64]| {
+        let held = rms(part(sound, 1.0, 1.6));
+        let level = |i: usize| {
+            let from = 1.6 + i as f64 * 0.005;
+            rms(part(sound, from, from + 0.02))
+        };
+        let first = (0..).find(|&i| level(i) < 0.75 * held).unwrap();
+        let last = (first..).find(|&i| level(i) < 0.2 * held).unwrap();
+        assert!(1.6 + last as f64 * 0.005 < BEAT_T + 0.2);
+        (last - first) as f64 * 0.005
+    };
+    let (a, b) = (dying(&together), dying(&ragged));
+    assert!(b > a + 0.08, "{a} {b}");
 }
