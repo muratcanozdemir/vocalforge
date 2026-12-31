@@ -2,7 +2,7 @@ use std::f64::consts::TAU;
 
 use vocalforge::fft::fft;
 use vocalforge::instrument::Instrument;
-use vocalforge::tract::{PLACES, PLAYS, SHAPES, Tract, Tube, VOWELS};
+use vocalforge::tract::{CLOSING, EFFORT, PLACES, PLAYS, SHAPES, Tract, Tube, VOWELS};
 
 const RATE: f64 = 48_000.0;
 const N: usize = 1 << 15;
@@ -116,3 +116,37 @@ fn it_sings_by_itself_until_told_to_stop() {
         assert!(loud(&mut tract) < 1e-3, "tune {tune} did not stop");
     }
 }
+
+// ANCHOR: brightness
+/// How loud a held note's harmonics above 2500 Hz are beside its fundamental, 131 Hz, in dB.
+fn brightness(effort: f64, corner: f64) -> f64 {
+    let mut tract = Tract::new(RATE);
+    tract.set(EFFORT, effort);
+    tract.set(CLOSING, corner);
+    tract.note_on(48, 0.8);
+    for _ in 0..N {
+        tract.advance();
+    }
+    let mut re: Vec<f64> = (0..N).map(|_| tract.advance()).collect();
+    let mut im = vec![0.0; N];
+    fft(&mut re, &mut im);
+    let power = |from: f64, to: f64| -> f64 {
+        let bin = |hz: f64| (hz / RATE * N as f64) as usize;
+        (bin(from)..bin(to))
+            .map(|k| re[k] * re[k] + im[k] * im[k])
+            .sum()
+    };
+    10.0 * (power(2500.0, RATE / 2.0) / power(100.0, 165.0)).log10()
+}
+
+#[test]
+fn folds_that_shut_faster_and_sharper_are_brighter() {
+    let usual = brightness(0.5, 2000.0);
+    let faster = brightness(0.9, 2000.0);
+    let sharper = brightness(0.5, 7000.0);
+    let both = brightness(0.9, 7000.0);
+    println!("{usual:.1} {faster:.1} {sharper:.1} {both:.1}");
+    assert!(faster > usual + 2.0 && sharper > usual + 2.0);
+    assert!(both > faster && both > sharper);
+}
+// ANCHOR_END: brightness

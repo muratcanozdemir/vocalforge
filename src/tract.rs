@@ -19,6 +19,8 @@ pub const BREATH: usize = 11;
 pub const VOLUME: usize = 12;
 /// What it sings by itself, numbered from 1. 0 leaves it to the keys.
 pub const PLAYS: usize = 13;
+/// Above this, in Hz, the folds' closing dulls the buzz.
+pub const CLOSING: usize = 14;
 
 // ANCHOR: vowels
 /// The first three resonances of five vowels, in Hz: the averages for men that Peterson and
@@ -106,8 +108,6 @@ const GLIDE: f64 = 0.09;
 const WOBBLE: f64 = 0.22;
 /// Above this, in Hz, the soft walls of a real throat soak up more and more of the sound.
 const SOFT: f64 = 3000.0;
-/// Real folds take a moment to stop the air, which dulls the buzz above about this, in Hz.
-const CLOSING: f64 = 2000.0;
 
 // ANCHOR: tube
 /// A tube of equal sections, each as long as sound travels in one sample.
@@ -181,10 +181,17 @@ impl Default for Tube {
     }
 }
 
+// ANCHOR: closing
+/// How much of the new each sample adds to a buzz rounded off above `hz`.
+fn closing(hz: f64, sample_rate: f64) -> f64 {
+    1.0 - (-TAU * hz / sample_rate).exp()
+}
+// ANCHOR_END: closing
+
 /// Singers with a tube for a mouth.
 pub struct Tract {
     sample_rate: f64,
-    controls: Controls<14>,
+    controls: Controls<15>,
     voice: Voice,
     tube: Tube,
     /// The buzz with its snap rounded off, and how much of the new each sample adds to it.
@@ -228,11 +235,13 @@ impl Tract {
                 (0.0, 1.0, 0.15),   // breath
                 (0.0, 1.0, 0.6),    // volume
                 (0.0, 2.0, 0.0),    // plays
+                // Real folds take a moment to stop the air.
+                (1000.0, 16_000.0, 2000.0), // closing corner, Hz
             ]),
             voice: Voice::new(sample_rate),
             tube: Tube::default(),
             buzz: 0.0,
-            round: 1.0 - (-TAU * CLOSING / sample_rate).exp(),
+            round: closing(2000.0, sample_rate),
             soft: 0.0,
             take: 1.0 - (-TAU * SOFT / sample_rate).exp(),
             areas: ah,
@@ -288,6 +297,9 @@ impl Instrument for Tract {
     fn set(&mut self, control: usize, value: f64) {
         let before = self.controls.get(PLAYS.min(control));
         self.controls.set(control, value);
+        if control == CLOSING {
+            self.round = closing(self.controls.get(CLOSING), self.sample_rate);
+        }
         // A shape set by hand is taken up at once, and holds until a tune's next syllable.
         if control < PLACES {
             self.mouth[control] = self.controls.get(control);
