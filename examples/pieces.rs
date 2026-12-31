@@ -117,9 +117,24 @@ fn fugue(part: usize) -> Vec<Note> {
     FUGUE[part].to_vec()
 }
 
+/// The soprano's shape for "a" at C5, fitted to the same forte recording as her shape at F5 (to
+/// resonances of 850 and 1060 Hz, chosen by matching, and no narrower than 0.6 cm²). The high
+/// shape sounds synthetic low down.
+const SOPRANO_LOW: [f64; 8] = [2.0, 0.6, 0.6, 0.6, 8.0, 5.6, 8.0, 2.6];
+
 /// A line sung on "a", the note let go just before the next so that each is heard to begin.
 fn sing(part: usize, line: &[Note], beat: f64) -> Vec<f64> {
     let mut tract = singer(part, RATE);
+    let sung: Vec<f64> = line
+        .iter()
+        .filter(|n| n.0 != 0)
+        .map(|n| f64::from(n.0))
+        .collect();
+    if part == 0 && sung.iter().sum::<f64>() < 72.0 * sung.len() as f64 {
+        for (place, area) in SOPRANO_LOW.into_iter().enumerate() {
+            tract.set(place, area);
+        }
+    }
     let samples = |seconds: f64| (seconds * f64::from(RATE)).round() as usize;
     let mut out = vec![0.0; samples(LATE[part])];
     let mut beats = 0.0;
