@@ -13,6 +13,7 @@ import wave
 import numpy as np
 
 
+# ANCHOR: heard
 def heard(x, rate):
     """`x` as the ear weighs its frequencies (the A curve)."""
     f2 = np.fft.rfftfreq(len(x), 1 / rate) ** 2
@@ -24,6 +25,7 @@ def loudness(x, rate):
     y, hop = heard(x, rate), rate // 10
     power = np.array([np.mean(y[i:i + hop] ** 2) for i in range(0, len(y) - hop + 1, hop)])
     return np.sqrt(power[power > 0.01 * power.max()].mean())
+# ANCHOR_END: heard
 
 
 def main():

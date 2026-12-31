@@ -24,10 +24,12 @@ const JACQUES: [Note; 32] = [
     (65, 1.0), (60, 1.0), (65, 2.0), (65, 1.0), (60, 1.0), (65, 2.0),
 ];
 
+// ANCHOR: round
 /// The round: who comes in when, in the order of `SINGERS`, and how many semitones from the tune
 /// each sings. Every two bars another begins, from the bottom up. Only octaves apart, so that all
 /// are in one key.
 const ROUND: [(f64, i8); 5] = [(32.0, 0), (24.0, 0), (16.0, -12), (8.0, -12), (0.0, -12)];
+// ANCHOR_END: round
 
 /// *New Britain*, the tune of "Amazing Grace", in G, a phrase at a time.
 #[rustfmt::skip]
@@ -122,6 +124,7 @@ fn fugue(part: usize) -> Vec<Note> {
 /// shape sounds synthetic low down.
 const SOPRANO_LOW: [f64; 8] = [2.0, 0.6, 0.6, 0.6, 8.0, 5.6, 8.0, 2.6];
 
+// ANCHOR: line
 /// A line sung on "a", the note let go just before the next so that each is heard to begin.
 fn sing(part: usize, line: &[Note], beat: f64) -> Vec<f64> {
     let mut tract = singer(part, RATE);
@@ -156,6 +159,7 @@ fn sing(part: usize, line: &[Note], beat: f64) -> Vec<f64> {
     out.extend((0..samples(0.6)).map(|_| tract.advance()));
     out
 }
+// ANCHOR_END: line
 
 fn main() -> io::Result<()> {
     let dir = PathBuf::from(env::args().nth(1).unwrap_or_else(|| "docs/audio".into()));

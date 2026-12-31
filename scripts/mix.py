@@ -17,6 +17,7 @@ level = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 
 def main():
     for folder in sorted(p for p in glob.glob(os.path.join(sys.argv[1], "*")) if os.path.isdir(p)):
+        # ANCHOR: mix
         total = 0
         for path in sorted(glob.glob(os.path.join(folder, "*.wav"))):
             with wave.open(path) as w:
@@ -24,6 +25,7 @@ def main():
                 x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
             total = total + x / level["loudness"](x, rate)
         total = total * 0.9 / np.abs(total).max()
+        # ANCHOR_END: mix
         with wave.open(folder + ".wav", "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
