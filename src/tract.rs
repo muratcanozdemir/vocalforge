@@ -87,6 +87,8 @@ const KEPT: f64 = 0.999;
 /// How much the folds and the lips turn back.
 const FOLDS: f64 = 0.97;
 const LIPS: f64 = 0.9;
+/// The seconds the mouth takes to cover most of the way to a new shape.
+const GLIDE: f64 = 0.09;
 /// Above this, in Hz, the soft walls of a real throat soak up more and more of the sound.
 const SOFT: f64 = 3000.0;
 /// Real folds take a moment to stop the air, which dulls the buzz above about this, in Hz.
@@ -289,7 +291,7 @@ impl Instrument for Tract {
     fn advance(&mut self) -> f64 {
         self.sing();
         if self.clock == 0 {
-            let glide = 1.0 - (-32.0 / (0.03 * self.sample_rate)).exp();
+            let glide = 1.0 - (-32.0 / (GLIDE * self.sample_rate)).exp();
             for (i, area) in self.areas.iter_mut().enumerate() {
                 *area += (self.mouth[i] - *area) * glide;
             }
