@@ -19,9 +19,11 @@ pub const SINGERS: [(&str, u8, f64, [f64; 8]); 5] = [
 const SHARP: f64 = 0.9;
 const CORNER: f64 = 7000.0;
 
+// ANCHOR: late
 /// How long after the beat each singer comes in and moves, in seconds: singers are never quite
 /// together.
 pub const LATE: [f64; 5] = [0.0, 0.045, 0.02, 0.065, 0.03];
+// ANCHOR_END: late
 
 /// The `part`th singer, ready to sing.
 pub fn singer(part: usize, rate: u32) -> Tract {

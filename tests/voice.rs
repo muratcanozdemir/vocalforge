@@ -48,3 +48,21 @@ fn notes_release_to_silence() {
     }
     assert!(loud(&mut singer) < 1e-3);
 }
+
+// ANCHOR: apart
+/// The same number gives the same singer every time; different numbers, different ones.
+#[test]
+fn no_two_singers_waver_alike() {
+    let held = |n: u32| -> Vec<f64> {
+        let mut singer = Voice::new(RATE);
+        singer.join(n);
+        singer.note_on(48, 0.8);
+        (0..48_000).map(|_| singer.buzz()).collect()
+    };
+    assert_eq!(held(1), held(1));
+    let (first, second) = (held(1), held(2));
+    let apart: f64 = first.iter().zip(&second).map(|(a, b)| (a - b).abs()).sum();
+    let size: f64 = first.iter().map(|a| a.abs()).sum();
+    assert!(apart > 0.5 * size, "{}", apart / size);
+}
+// ANCHOR_END: apart

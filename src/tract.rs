@@ -329,6 +329,7 @@ impl Instrument for Tract {
                 *area += (self.mouth[i] - *area) * glide;
             }
             let sections = Tube::sections(self.controls.get(LENGTH), self.sample_rate);
+            // ANCHOR: wobble
             // Noise slowed to a few turns a second.
             let slow = 1.0 - (-TAU * 3.0 * 32.0 / self.sample_rate).exp();
             let mut shape = self.areas;
@@ -340,6 +341,7 @@ impl Instrument for Tract {
                 *w = *w * (1.0 - slow) + noise * (1.5 * slow).sqrt();
                 *area *= (1.0 + WOBBLE * *w).max(0.5);
             }
+            // ANCHOR_END: wobble
             self.tube.shape(&shape, sections);
         }
         self.clock = (self.clock + 1) % 32;
