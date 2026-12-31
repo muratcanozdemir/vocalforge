@@ -24,3 +24,4 @@
 - [12. The nose](12-nose.md)
 - [13. A room](13-room.md)
 - [14. Listening](14-listening.md)
+- [15. Straws and lip trills](15-straw.md)

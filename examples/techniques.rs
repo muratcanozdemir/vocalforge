@@ -31,6 +31,7 @@ fn main() -> io::Result<()> {
                         | "room"
                         | "lock"
                         | "drift"
+                        | "straw"
                 ) {
                     "choir"
                 } else {

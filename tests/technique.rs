@@ -21,7 +21,7 @@ mod music;
 mod technique;
 use technique::{
     AFTER, BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, STEP, TAKES, WHISTLED,
-    leaned, modified, pure, ringing, take,
+    exercise, leaned, modified, pure, ringing, take,
 };
 
 const RATE: f64 = 48_000.0;
@@ -470,4 +470,71 @@ fn pitch_near(sound: &[f64], hz: f64) -> f64 {
         .map(|cents| hz * (f64::from(cents) / 1200.0).exp2())
         .max_by(|&a, &b| power(a).total_cmp(&power(b)))
         .unwrap()
+}
+
+/// At the same breath and the same note, a straw and a trill spare the folds.
+#[test]
+fn a_straw_and_a_trill_soften_the_collisions() {
+    let [open, straw, trill] = [0, 1, 2].map(exercise);
+    let note = |sound: &[f64]| pitch_near(part(sound, 1.0, 1.4), 190.0);
+    for felt in [&open, &straw, &trill] {
+        println!(
+            "{:.1} Hz, across {:.2}, hit {:.1}",
+            note(&felt.sound),
+            felt.across,
+            felt.hit
+        );
+    }
+    assert!((note(&straw.sound) / note(&open.sound) - 1.0).abs() < 0.04);
+    assert!(straw.across < open.across - 0.5);
+    assert!(straw.hit < 0.5 * open.hit && trill.hit < 0.8 * open.hit);
+}
+
+#[test]
+fn folds_start_and_stop_with_the_breath() {
+    use vocalforge::folds::Folds;
+    use vocalforge::tract::{SHAPES, Tube};
+    let swing = |lungs: f64| {
+        let mut tube = Tube::default();
+        tube.shape(&SHAPES[2], 24);
+        let mut folds = Folds::new(162.0, RATE);
+        let seen: Vec<f64> = (0..48_000)
+            .map(|_| {
+                folds.advance(&mut tube, lungs, SHAPES[2][0]);
+                folds.swing()
+            })
+            .collect();
+        rms(&seen[40_000..])
+    };
+    assert!(swing(100.0) < 0.001, "{}", swing(100.0));
+    assert!(swing(8.0 * 980.0) > 0.01);
+}
+
+#[test]
+fn a_straw_raises_the_pressure_needed_to_start() {
+    use vocalforge::folds::Folds;
+    use vocalforge::tract::{SHAPES, Tube};
+    // The least lung pressure, in cm of water, at which the folds keep swinging.
+    let needed = |straw: bool| {
+        (1..100)
+            .map(|tenths| f64::from(tenths) / 10.0)
+            .find(|water| {
+                let mut tube = Tube::default();
+                tube.shape(&SHAPES[2], 24);
+                if straw {
+                    tube.lengthen(0.25, 19);
+                }
+                let mut folds = Folds::new(162.0, RATE);
+                let seen: Vec<f64> = (0..48_000)
+                    .map(|_| {
+                        folds.advance(&mut tube, water * 980.0, SHAPES[2][0]);
+                        folds.swing()
+                    })
+                    .collect();
+                rms(&seen[40_000..]) > 0.003
+            })
+            .unwrap()
+    };
+    let (open, straw) = (needed(false), needed(true));
+    assert!(straw > open, "{open} {straw}");
 }

@@ -98,7 +98,7 @@ The tube is straight and has no tongue tip or teeth. Chapter 11 pinches it to ma
 chapter 12 gives it a nose; until then it makes vowels only. Its walls are
 rigid; one gentle filter above 3 kHz, outside the tube, stands in for what soft flesh soaks up.
 Length changes in steps of one section. The folds do not feel the waves that come back to them, as
-real ones do a little.
+real ones do a little: chapter 15 has folds that do.
 
 One thing to watch: a mouth slides from vowel to vowel, but sliding these areas from one shape to
 another can pass through shapes whose resonances swing far from both, and that is heard as a
