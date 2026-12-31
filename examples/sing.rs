@@ -77,28 +77,26 @@ fn vowels(part: usize, note: u8) -> Vec<f64> {
     }
     tract.note_off(note);
     samples.extend((0..RATE / 2).map(|_| tract.advance()));
-    level(even(samples, 3 * RATE as usize / 2))
+    level(even(samples, 15 * RATE as usize / 2))
 }
 
-/// Gives each vowel of `span` samples the same power, sliding from one gain to the next. The
-/// shapes pass very unlike amounts of sound, far more so than a singer's vowels differ.
-fn even(samples: Vec<f64>, span: usize) -> Vec<f64> {
-    // Measured past the glide from the vowel before.
-    let gains: Vec<f64> = (0..5)
-        .map(|v| {
-            let part = &samples[v * span + span / 5..(v + 1) * span];
-            (part.len() as f64 / part.iter().map(|s| s * s).sum::<f64>()).sqrt()
-        })
-        .collect();
-    let slide = RATE as usize / 25;
+/// Holds the loudness steady through the vowels. The shapes pass very unlike amounts of sound,
+/// far more so than a singer's vowels differ, so the gain follows the level over 60 ms. The start
+/// and the end of the note, `ends` samples in all, are left to rise and fall.
+fn even(samples: Vec<f64>, ends: usize) -> Vec<f64> {
+    let half = RATE as usize * 3 / 100;
+    let mut sums = vec![0.0];
+    for s in &samples {
+        sums.push(sums[sums.len() - 1] + s * s);
+    }
+    let (first, last) = (RATE as usize / 5, ends - RATE as usize / 10);
     samples
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let v = (i / span).min(4);
-            let before = gains[v.saturating_sub(1)];
-            let into = ((i - v * span) as f64 / slide as f64).min(1.0);
-            s * (before + into * (gains[v] - before))
+            let at = i.clamp(first, last);
+            let power = (sums[at + half] - sums[at - half]) / (2 * half) as f64;
+            s / power.sqrt()
         })
         .collect()
 }
