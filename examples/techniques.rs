@@ -23,7 +23,14 @@ fn main() -> io::Result<()> {
                 // A choir's take has no singer in its name.
                 let by = if matches!(
                     name,
-                    "blend" | "tuning" | "section" | "breathing" | "ending" | "room"
+                    "blend"
+                        | "tuning"
+                        | "section"
+                        | "breathing"
+                        | "ending"
+                        | "room"
+                        | "lock"
+                        | "drift"
                 ) {
                     "choir"
                 } else {

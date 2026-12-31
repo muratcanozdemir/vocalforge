@@ -25,6 +25,7 @@ The chapters take them apart:
 | [Consonants](11-consonants.md) | pa, ta, ka, and a "t" together |
 | [The nose](12-nose.md) | hum, and tell nasal from twang |
 | [A room](13-room.md) | the same choir in a church |
+| [Listening](14-listening.md) | lock a chord, and sink without a piano |
 
 It starts where [Signalforge's voice pages](https://muratcanozdemir.github.io/signalforge/) stop.
 All the sound is Rust compiled to WebAssembly, from the

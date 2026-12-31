@@ -818,9 +818,42 @@ const TAKES = {
   hum: { id: 14, versions: ["mm, then a", "nn, then a", "ng, then a"], who: [2, 1, 3, 4], picture: "spectra" },
   nasal: { id: 15, versions: ["plain", "through the nose", "twang"], who: [2, 1, 3], picture: "outline" },
   room: { id: 16, versions: ["no room", "a practice room", "a church"], who: [0], picture: "loudness" },
+  lock: { id: 17, versions: ["not listening", "listening", "too eager"], who: [0], picture: "beats" },
+  drift: { id: 18, versions: ["held by a piano", "on their own"], who: [0], picture: "height" },
 };
 
+/**
+ * How far the pitch near \`hz\` is from it, in cents, ten times a second. Nothing is given where
+ * little sounds there.
+ */
+function heights(sound, hz) {
+  const size = 8192;
+  const out = [];
+  for (let from = 0; from + size <= sound.length; from += 4800) {
+    const power = (cents) => {
+      const step = (2 * Math.PI * hz * 2 ** (cents / 1200)) / RATE;
+      let [re, im] = [0, 0];
+      for (let i = 0; i < size; i++) {
+        const x = sound[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+        re += x * Math.cos(step * i);
+        im += x * Math.sin(step * i);
+      }
+      return Math.hypot(re, im);
+    };
+    let [best, most] = [0, 0];
+    for (let cents = -80; cents <= 30; cents += 3) {
+      const p = power(cents);
+      if (p > most) [best, most] = [cents, p];
+    }
+    // At the edge of the range it is another note, further off.
+    out.push({ cents: best > -80 && best < 28 ? best : NaN, strength: most });
+  }
+  const strongest = Math.max(...out.map((o) => o.strength));
+  return out.map((o) => (o.strength > 0.25 * strongest ? o.cents : NaN));
+}
+
 const PICTURES = {
+  height: "How high the C above middle C is, each time the chord of C comes round: a line for every 10 cents, the top one as on a piano",
   spectrum: "How loud each frequency is, up to 8 kHz. Higher is louder; the last one played is drawn solid.",
   outline: "The outline over the harmonics, up to 8 kHz. Higher is louder; the last one played is drawn solid.",
   beats: "The first chord, only around 654 Hz, where two singers' harmonics meet: a level that swells and sinks is beating",
@@ -849,6 +882,7 @@ function technique(root, w) {
   const measure = (sound) => {
     const { width } = picture.canvas;
     if (take.picture === "loudness") return loudness(sound);
+    if (take.picture === "height") return heights(sound, 4 * 440 * 2 ** ((48 - 69) / 12));
     if (take.picture === "beats") {
       // A narrow band: the sound turned down to nothing at 654 Hz, then smoothed.
       const keep = Math.exp((-2 * Math.PI * 8) / RATE);
@@ -909,6 +943,11 @@ function technique(root, w) {
       if (take.picture === "loudness" || take.picture === "beats") {
         const top = Math.max(...drawn.flatMap((d) => d.data));
         y = (v) => height - 22 - (v / top) * (height - 34);
+      } else if (take.picture === "height") {
+        y = (v) => 24 + (-v / 60) * (height - 48);
+        picture.globalAlpha = 0.15;
+        for (let cents = 0; cents >= -50; cents -= 10) picture.fillRect(0, y(cents), width, 1);
+        picture.globalAlpha = 1;
       } else if (take.picture === "pitch") {
         y = (v) => Math.min(height - 20, Math.max(2, height - 30 - (v / 800) * (height - 40)));
         picture.globalAlpha = 0.15;
@@ -932,7 +971,7 @@ function technique(root, w) {
         picture.fillText(d.name, width - 4 - i * 220, 14);
       });
     }
-    if (seconds != null && ["loudness", "pitch", "spectra"].includes(take.picture)) {
+    if (seconds != null && ["height", "loudness", "pitch", "spectra"].includes(take.picture)) {
       picture.fillStyle = ink;
       picture.fillRect((seconds / length) * width, 0, 2, height - 18);
     }

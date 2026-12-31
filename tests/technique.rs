@@ -20,8 +20,8 @@ mod music;
 #[path = "../examples/shared/technique.rs"]
 mod technique;
 use technique::{
-    AFTER, BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, TAKES, WHISTLED, leaned,
-    modified, pure, ringing, take,
+    AFTER, BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, STEP, TAKES, WHISTLED,
+    leaned, modified, pure, ringing, take,
 };
 
 const RATE: f64 = 48_000.0;
@@ -428,4 +428,46 @@ fn a_room_goes_on_ringing_after_the_singers_stop() {
     };
     let (a, b, c) = (after(&none), after(&practice), after(&church));
     assert!(c > -30.0 && c > b + 20.0 && b >= a, "{a} {b} {c}");
+}
+
+#[test]
+fn listening_locks_a_chord_and_eagerness_overshoots() {
+    let [deaf, calm, eager] = [0, 1, 2].map(|v| take(which("lock"), v, 0));
+    let rough =
+        |s: &[f64], from: f64| beating(part(s, from, from + 1.6), 5.0 * frequency(CHORDS[0].0[4]));
+    let (a, b, c) = (rough(&deaf, 3.0), rough(&calm, 3.0), rough(&eager, 3.0));
+    assert!(a > 3.0 * b && c > 3.0 * b, "{a} {b} {c}");
+}
+
+/// The bass ends the progression, sung twice, two syntonic commas below where it began.
+#[test]
+fn an_unaccompanied_choir_sinks() {
+    let hz = frequency(48);
+    let [held, sunk] = [0, 1].map(|v| take(which("drift"), v, 0));
+    let moved = |s: &[f64]| {
+        // The fourth harmonic of the bass, in the first chord and the last.
+        let at = |from: f64| pitch_near(part(s, from, from + 0.4), 4.0 * hz);
+        1200.0 * (at(8.0 * STEP + 0.6) / at(0.6)).log2()
+    };
+    let comma = 1200.0 * (81.0_f64 / 80.0).log2();
+    assert!(moved(&held).abs() < 4.0, "{}", moved(&held));
+    assert!((moved(&sunk) + 2.0 * comma).abs() < 5.0, "{}", moved(&sunk));
+}
+
+/// The strongest frequency within a semitone of `hz`, to about a cent.
+fn pitch_near(sound: &[f64], hz: f64) -> f64 {
+    let power = |f: f64| {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, x) in sound.iter().enumerate() {
+            let window = 0.5 - 0.5 * (TAU * i as f64 / sound.len() as f64).cos();
+            let at = TAU * f * i as f64 / RATE;
+            re += window * x * at.cos();
+            im += window * x * at.sin();
+        }
+        re * re + im * im
+    };
+    (-100..=60)
+        .map(|cents| hz * (f64::from(cents) / 1200.0).exp2())
+        .max_by(|&a, &b| power(a).total_cmp(&power(b)))
+        .unwrap()
 }

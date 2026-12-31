@@ -13,7 +13,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 17] = [
+pub const TAKES: [(&str, usize, &[usize]); 19] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -31,6 +31,8 @@ pub const TAKES: [(&str, usize, &[usize]); 17] = [
     ("hum", 3, &[2, 1, 3, 4]),
     ("nasal", 3, &[2, 1, 3]),
     ("room", 3, &[0]),
+    ("lock", 3, &[0]),
+    ("drift", 2, &[0]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -760,6 +762,145 @@ fn room(version: usize) -> Vec<f64> {
 }
 // ANCHOR_END: room
 
+// ANCHOR: ears
+/// The seconds between a pitch being sung and a singer acting on having heard it.
+pub const LAG: f64 = 0.15;
+/// How hard a singer corrects, as the share of the error put right in a second: enough to settle,
+/// or so much that the correction, always a little late, overshoots.
+pub const CALM: f64 = 6.0;
+pub const EAGER: f64 = 13.0;
+
+/// One singer's pitch, in cents from the piano's, and where it has been for the last [`LAG`].
+struct Ear {
+    cents: f64,
+    past: Vec<f64>,
+}
+
+impl Ear {
+    fn new(cents: f64) -> Self {
+        Ear {
+            cents,
+            past: vec![cents; samples(LAG)],
+        }
+    }
+}
+
+/// The choir for one sample: each singer but the `leader` compares what they hear themselves
+/// sing, [`LAG`] ago, with what would be in tune with what they heard the leader sing then.
+/// `gap` is how far above the leader each should be, beyond the piano's interval.
+fn listen(ears: &mut [Ear], leader: usize, gap: &[f64], eagerness: f64, now: usize) {
+    let slot = now % samples(LAG);
+    let heard: Vec<f64> = ears.iter().map(|e| e.past[slot]).collect();
+    for (i, ear) in ears.iter_mut().enumerate() {
+        if i != leader {
+            let error = heard[leader] + gap[i] - heard[i];
+            ear.cents = (ear.cents + eagerness * error / f64::from(RATE)).clamp(-80.0, 80.0);
+        }
+        ear.past[slot] = ear.cents;
+    }
+}
+// ANCHOR_END: ears
+
+/// How far off each singer begins the chord of [`lock`], in cents.
+const OFF: [f64; 5] = [28.0, -22.0, 18.0, -30.0, 0.0];
+/// The seconds that chord is held.
+pub const HELD: f64 = 5.0;
+
+/// Five singers for a take in which they listen: straight and steady, so that the tuning is what
+/// is heard.
+fn listeners() -> Vec<Member> {
+    (0..SINGERS.len())
+        .map(|part| {
+            let mut m = member(part, 0);
+            m.tract.set(VIBRATO, 0.0);
+            m.tract.loosen(0.0);
+            for life in [Life::Cycles, Life::Wander] {
+                m.tract.liven(life, 0.0);
+            }
+            m
+        })
+        .collect()
+}
+
+/// A chord begun out of tune: nobody listens, all listen to the bass, or all listen too eagerly.
+fn lock(version: usize) -> Vec<f64> {
+    let (notes, root) = CHORDS[0];
+    let eagerness = [0.0, CALM, EAGER][version];
+    let mut singing = listeners();
+    let mut ears: Vec<Ear> = OFF.map(Ear::new).into();
+    let gap: Vec<f64> = notes.iter().map(|&n| pure(n, root)).collect();
+    let mut lines = vec![Vec::new(); singing.len()];
+    for (part, m) in singing.iter_mut().enumerate() {
+        m.tract.note_on(notes[part], 0.8);
+    }
+    for now in 0..samples(HELD + 0.4) {
+        if now == samples(HELD) {
+            for (part, m) in singing.iter_mut().enumerate() {
+                m.tract.note_off(notes[part]);
+            }
+        }
+        listen(&mut ears, 4, &gap, eagerness, now);
+        for ((m, ear), line) in singing.iter_mut().zip(&ears).zip(&mut lines) {
+            m.tract.bend(ear.cents);
+            line.push(limit(m.tract.advance()));
+        }
+    }
+    choir(lines)
+}
+
+// ANCHOR: progression
+/// C, A minor, D minor, G and C again: each chord's notes in the order of `SINGERS`, the pitch
+/// class of its root, and who holds a note over from the chord before for the others to tune to.
+pub const PROGRESSION: [([u8; 5], u8, usize); 5] = [
+    ([76, 67, 60, 52, 48], 0, 4),
+    ([76, 69, 60, 52, 45], 9, 2),
+    ([77, 69, 62, 53, 50], 2, 1),
+    ([74, 67, 62, 55, 43], 7, 2),
+    ([76, 67, 60, 52, 48], 0, 1),
+];
+// ANCHOR_END: progression
+
+/// The seconds for each chord of [`drift`].
+pub const STEP: f64 = 1.2;
+
+/// The progression twice over: held in place by a piano, or with only each other to listen to.
+fn drift(version: usize) -> Vec<f64> {
+    let mut singing = listeners();
+    let mut ears: Vec<Ear> = (0..SINGERS.len()).map(|_| Ear::new(0.0)).collect();
+    let mut lines = vec![Vec::new(); singing.len()];
+    let mut now = 0;
+    // The second time round goes on from the chord that both times share.
+    for &(notes, root, leader) in PROGRESSION.iter().chain(&PROGRESSION[1..]) {
+        // Pure intervals, measured from the note that is held over.
+        let gap: Vec<f64> = notes
+            .iter()
+            .map(|&n| pure(n, root) - pure(notes[leader], root))
+            .collect();
+        for (part, m) in singing.iter_mut().enumerate() {
+            m.tract.note_on(notes[part], 0.8);
+        }
+        for i in 0..samples(STEP) {
+            if i == samples(STEP - 0.05) {
+                for (part, m) in singing.iter_mut().enumerate() {
+                    m.tract.note_off(notes[part]);
+                }
+            }
+            if version == 1 {
+                listen(&mut ears, leader, &gap, CALM, now);
+            }
+            for ((m, ear), line) in singing.iter_mut().zip(&ears).zip(&mut lines) {
+                m.tract.bend(ear.cents);
+                line.push(limit(m.tract.advance()));
+            }
+            now += 1;
+        }
+    }
+    for (m, line) in singing.iter_mut().zip(&mut lines) {
+        run(&mut m.tract, line, 0.4, |_, _| {});
+    }
+    choir(lines)
+}
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -787,6 +928,8 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "ending" => ending(version),
         "hum" => hum(who, version),
         "nasal" => nasal(who, version),
-        _ => room(version),
+        "room" => room(version),
+        "lock" => lock(version),
+        _ => drift(version),
     }
 }
