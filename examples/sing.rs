@@ -10,7 +10,7 @@ const RATE: u32 = 48_000;
 
 #[path = "shared/singers.rs"]
 mod singers;
-use singers::{LATE, SINGERS, wav};
+use singers::{LATE, SINGERS, singer, wav};
 
 /// The shapes for "e", "i", "o" and "u" that `scripts/vowels.py` derived, in the order of
 /// `SINGERS`, which has their "a".
@@ -66,15 +66,12 @@ fn late(part: usize, mut samples: Vec<f64>) -> Vec<f64> {
 /// as `line`. Each vowel is sung from start to end by the same voice, and one fades into the next:
 /// a mouth slid from one fitted shape to another passes through shapes whose resonances sweep.
 fn vowels(part: usize, note: u8) -> Vec<f64> {
-    let (_, _, length, a) = SINGERS[part];
+    let a = SINGERS[part].3;
     let span = 3 * RATE as usize / 2;
     let (end, fade) = (5 * span, RATE as usize / 8);
     let mut mix = vec![0.0; end + RATE as usize / 2];
     for (v, areas) in [a].into_iter().chain(VOWEL_SHAPES[part]).enumerate() {
-        let mut tract = Tract::new(f64::from(RATE));
-        tract.join(part as u32);
-        tract.set(LENGTH, length);
-        tract.set(VIBRATO, 25.0);
+        let mut tract = singer(part, RATE);
         for (place, area) in areas.into_iter().enumerate() {
             tract.set(place, area);
         }
@@ -131,14 +128,7 @@ const CHORALE: [([u8; 5], f64); 12] = [
 
 /// One singer's line of the chorale, at a set loudness so that no one drowns the others.
 fn line(part: usize) -> Vec<f64> {
-    let (_, _, length, areas) = SINGERS[part];
-    let mut tract = Tract::new(f64::from(RATE));
-    for (i, area) in areas.into_iter().enumerate() {
-        tract.set(i, area);
-    }
-    tract.join(part as u32);
-    tract.set(LENGTH, length);
-    tract.set(VIBRATO, 25.0);
+    let mut tract = singer(part, RATE);
     let mut samples = Vec::new();
     let mut held = None;
     let mut sing = |tract: &mut Tract, seconds: f64| {
