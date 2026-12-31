@@ -12,6 +12,7 @@ How a voice makes its sounds, and the techniques singers use, built from scratch
   the tube to them
 - `scripts/vowels.py`: derives each singer's other vowels
 - `scripts/level.py`: makes a folder of WAV files equally loud
+- `scripts/bands.py`: compares the singers' held notes with the recordings, band by band
 
 The Python scripts need NumPy.
 
