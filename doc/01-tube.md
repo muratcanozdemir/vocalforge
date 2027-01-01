@@ -53,6 +53,20 @@ to the room: low frequencies turn back upside down, and high ones mostly get out
 {{#include ../src/tract.rs:tube}}
 ```
 
+Giving it a shape sets how much each junction turns back:
+
+```rust,ignore
+{{#include ../src/tract.rs:junctions}}
+```
+
+And one sample on, both waves move one section:
+
+```rust,ignore
+{{#include ../src/tract.rs:advance}}
+```
+
+What these do for pursed lips, and for the fork into the nose, belongs to chapters 10 and 12.
+
 What is heard is the flow through the lips, $f - b$ there. The buzz fed in is the *change* in
 the flow through the folds, which already counts what lips do on the way out to the room. Count it
 twice and the high frequencies drown the first two resonances, so that every vowel sounds like a

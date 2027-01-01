@@ -128,6 +128,7 @@ pub struct Tube {
     /// The area at the far end.
     end: f64,
 }
+// ANCHOR_END: tube
 
 // ANCHOR: nose
 /// The areas of the passage through the nose, from the soft palate to the nostrils, in cm².
@@ -180,10 +181,12 @@ impl Tube {
                 _ => open,
             }
         };
+        // ANCHOR: junctions
         for i in 0..self.sections - 1 {
             let (here, next) = (area(i), area(i + 1));
             self.turned[i] = (here - next) / (here + next);
         }
+        // ANCHOR_END: junctions
         self.end = area(self.sections - 1);
         let join = section(BRANCH, self.sections).min(self.sections - 2);
         self.nose.mouth = [area(join), area(join + 1)];
@@ -243,6 +246,7 @@ impl Tube {
         (1.0 + FOLDS) * self.back[0]
     }
 
+    // ANCHOR: advance
     /// Takes what the folds push in and gives what leaves the lips, one sample on.
     pub fn advance(&mut self, input: f64) -> f64 {
         let n = self.sections;
@@ -281,6 +285,7 @@ impl Tube {
         let lips = if join.is_some() { self.nose.lips } else { 1.0 };
         (arriving - returned) * lips + snorted
     }
+    // ANCHOR_END: advance
 
     // ANCHOR: fork
     /// Where the tube forks. The three ways share one pressure, which each wave coming in adds to
@@ -318,7 +323,6 @@ impl Tube {
     }
     // ANCHOR_END: fork
 }
-// ANCHOR_END: tube
 
 /// Which of `sections` lies a share `point` of the way from the folds to the lips.
 fn section(point: f64, sections: usize) -> usize {
@@ -384,6 +388,8 @@ pub struct Tract {
     areas: [f64; PLACES],
     /// Where they are gliding to: the controls' areas, or the vowel a tune is on.
     mouth: [f64; PLACES],
+    /// The seconds the areas take to cover most of the way there.
+    glide: f64,
     /// The syllable a tune comes to next, the samples left of this one, and the note sounding.
     next: usize,
     left: f64,
@@ -435,6 +441,7 @@ impl Tract {
             take: 1.0 - (-TAU * SOFT / sample_rate).exp(),
             areas: ah,
             mouth: ah,
+            glide: GLIDE,
             next: 0,
             left: 0.0,
             sung: None,
@@ -466,6 +473,19 @@ impl Tract {
         if amount.is_finite() {
             self.loose = amount.clamp(0.0, 1.0);
         }
+    }
+
+    /// Sets the seconds the mouth takes to cover most of the way to a new shape: 0 is at once,
+    /// for a caller that moves it bit by bit itself.
+    pub fn follow(&mut self, seconds: f64) {
+        if seconds.is_finite() {
+            self.glide = seconds.clamp(0.0, 1.0);
+        }
+    }
+
+    /// The areas of the mouth as it is now, before its wobble.
+    pub fn areas(&self) -> [f64; PLACES] {
+        self.areas
     }
 
     /// Squeezes the mouth, as [`Tube::pinched`] does, until told otherwise.
@@ -586,7 +606,7 @@ impl Instrument for Tract {
     fn advance(&mut self) -> f64 {
         self.sing();
         if self.clock == 0 {
-            let glide = 1.0 - (-32.0 / (GLIDE * self.sample_rate)).exp();
+            let glide = 1.0 - (-32.0 / (self.glide * self.sample_rate)).exp();
             for (i, area) in self.areas.iter_mut().enumerate() {
                 *area += (self.mouth[i] - *area) * glide;
             }

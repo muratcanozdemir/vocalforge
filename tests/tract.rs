@@ -197,3 +197,26 @@ fn a_shut_soft_palate_changes_nothing() {
     assert_eq!(answer(0.0), untouched);
     assert!(answer(2.0) != untouched);
 }
+
+#[test]
+fn a_mouth_glides_unless_told_to_follow_at_once() {
+    // How far the areas still are from a new shape, a hundredth of a second after it is set.
+    let behind = |follow: Option<f64>| {
+        let mut tract = Tract::new(RATE);
+        tract.advance();
+        if let Some(seconds) = follow {
+            tract.follow(seconds);
+        }
+        for (i, area) in SHAPES[0].into_iter().enumerate() {
+            tract.set(i, area);
+        }
+        for _ in 0..480 {
+            tract.advance();
+        }
+        (0..PLACES).fold(0.0_f64, |m, i| {
+            m.max((tract.areas()[i] - SHAPES[0][i]).abs())
+        })
+    };
+    assert!(behind(None) > 1.0, "{}", behind(None));
+    assert!(behind(Some(0.0)) < 1e-9, "{}", behind(Some(0.0)));
+}

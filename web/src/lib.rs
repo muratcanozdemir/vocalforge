@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 
 use vocalforge::fft::fft;
-use vocalforge::glide::{STEPS, Shape, between, resonances, way};
+use vocalforge::glide::{Shape, along, resonances, way};
 use vocalforge::instrument::Instrument;
 use vocalforge::output::limit;
 use vocalforge::tract::{CLOSING, EFFORT, LENGTH, PLACES, SHAPES, Tract, Tube, VIBRATO};
@@ -210,16 +210,14 @@ pub extern "C" fn vowels(who: u32, fitted: u32) -> u32 {
         })
         .collect();
     let mut trace = Vec::new();
-    // As `sung` times it: a second and a half a vowel, the first eighth of a second moving.
-    for step in 0..5 * 1500 / TRACE {
-        let ms = step * TRACE;
-        let (vowel, into) = (ms / 1500, ms % 1500);
+    // As `sung` times it.
+    let every = RATE as usize * TRACE / 1000;
+    for step in 0..5 * sung::SPAN / every {
+        let at = step * every;
+        let (vowel, into) = (at / sung::SPAN, at % sung::SPAN);
         let shape = match vowel.checked_sub(1) {
-            Some(before) if into < 125 => {
-                let way = &ways[before];
-                let at = into as f64 / 125.0 * (way.len() - 1) as f64;
-                let i = (at as usize).min(way.len() - 2);
-                between(&way[i], &way[i + 1], at - i as f64)
+            Some(before) if into < sung::TRAVEL => {
+                along(&ways[before], into as f64 / sung::TRAVEL as f64)
             }
             _ => shapes[vowel],
         };
@@ -231,8 +229,21 @@ pub extern "C" fn vowels(who: u32, fitted: u32) -> u32 {
 
 /// Milliseconds between two readings of the resonances in `vowels`.
 const TRACE: usize = 25;
-// The mouth takes `STEPS` shapes on its way, one each sixty-fourth of a second.
-const _: () = assert!(STEPS == 8);
+
+/// The list of takes in `examples/shared/technique.rs`, as JSON, a number for each byte.
+#[unsafe(no_mangle)]
+pub extern "C" fn takes() -> u32 {
+    let list: Vec<String> = technique::TAKES
+        .iter()
+        .map(|t| {
+            format!(
+                r#"{{"name":{:?},"versions":{:?},"who":{:?},"choir":{},"picture":{:?}}}"#,
+                t.name, t.versions, t.who, t.choir, t.picture
+            )
+        })
+        .collect();
+    give(format!("[{}]", list.join(",")).bytes().map(f64::from))
+}
 
 /// A take of `examples/shared/technique.rs`: which one, which version of it and by whom.
 #[unsafe(no_mangle)]

@@ -38,6 +38,13 @@ pub fn between(a: &Shape, b: &Shape, t: f64) -> Shape {
     std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
 
+/// The shape a share `t` of the way through `way`, each of its shapes as long as the next.
+pub fn along(way: &[Shape], t: f64) -> Shape {
+    let at = t.clamp(0.0, 1.0) * (way.len() - 1) as f64;
+    let i = (at as usize).min(way.len() - 2);
+    between(&way[i], &way[i + 1], at - i as f64)
+}
+
 // ANCHOR: way
 /// Shapes from `a` to `b` whose resonances move from the one's to the other's in even steps of
 /// pitch. Each is searched for starting at the one before, so that the mouth does not jump.
