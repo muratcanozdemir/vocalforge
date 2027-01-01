@@ -518,6 +518,11 @@ impl Tract {
         self.voice.head(share);
     }
 
+    /// Turns the voice towards a whistle, as [`Voice::whistle`] does.
+    pub fn whistle(&mut self, share: f64) {
+        self.voice.whistle(share);
+    }
+
     /// Moves the tune on one sample.
     fn sing(&mut self) {
         let plays = self.controls.get(PLAYS).round() as usize;

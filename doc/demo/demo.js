@@ -821,6 +821,7 @@ const TAKES = {
   lock: { id: 17, versions: ["not listening", "listening", "too eager"], who: [0], picture: "beats" },
   drift: { id: 18, versions: ["held by a piano", "on their own"], who: [0], picture: "height" },
   straw: { id: 19, versions: ["open a", "through a straw", "lip trill"], who: [0], picture: "spectra" },
+  whistle: { id: 20, versions: ["mouth left on a", "mouth following", "whistle tone"], who: [0], picture: "loudness" },
 };
 
 /**

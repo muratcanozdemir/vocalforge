@@ -20,8 +20,8 @@ mod music;
 #[path = "../examples/shared/technique.rs"]
 mod technique;
 use technique::{
-    AFTER, BEAT_T, CHORDS, CLIMB, DRONE, HISS, NOTE, OVERTONES, SHUT, STEP, TAKES, WHISTLED,
-    exercise, leaned, modified, pure, ringing, take,
+    AFTER, BEAT_T, CHORDS, CLIMB, DRONE, HIGH, HISS, NOTE, OVERTONES, PEAK, SHUT, STEP, TAKES,
+    WHISTLED, exercise, leaned, modified, pure, ringing, take,
 };
 
 const RATE: f64 = 48_000.0;
@@ -537,4 +537,36 @@ fn a_straw_raises_the_pressure_needed_to_start() {
     };
     let (open, straw) = (needed(false), needed(true));
     assert!(straw > open, "{open} {straw}");
+}
+
+#[test]
+fn a_mouth_that_follows_the_note_carries_it() {
+    let [left, followed, pure] = [0, 1, 2].map(|v| take(which("whistle"), v, 0));
+    let length = SINGERS[0].2;
+    for (i, (note, shape)) in HIGH.into_iter().enumerate() {
+        let hz = frequency(note);
+        assert!(
+            (resonances(&shape, length)[1] / hz - 1.0).abs() < 0.02,
+            "{note}"
+        );
+        let from = i as f64 * PEAK + 0.3;
+        let loud = |s: &[f64]| 20.0 * rms(part(s, from, from + 0.4)).log10();
+        assert!(
+            loud(&followed) > loud(&left) + 10.0,
+            "{note}: {} {}",
+            loud(&left),
+            loud(&followed)
+        );
+        // A whistle's tone has all but nothing above the note.
+        let over = |s: &[f64]| {
+            let s = part(s, from, from + 0.4);
+            band(s, 1.8 * hz, 2.2 * hz) - band(s, 0.9 * hz, 1.1 * hz)
+        };
+        assert!(
+            over(&pure) < over(&followed) - 6.0 || over(&pure) < -40.0,
+            "{note}: {} {}",
+            over(&followed),
+            over(&pure)
+        );
+    }
 }
