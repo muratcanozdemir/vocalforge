@@ -16,6 +16,8 @@ pub const BREATH: usize = 3;
 // ANCHOR: glottis
 /// The share of each cycle for which the folds are opening.
 const OPENING: f64 = 0.4;
+/// How strong the pure tone of a whistle is beside the pulse.
+const PURE: f64 = 2.0;
 
 /// The change in the air let through by the vocal folds, after Rosenberg (1971). The flow rises
 /// gently while they open and falls quickly as they shut, in the share `closing` of a cycle, then
@@ -115,6 +117,7 @@ pub struct Voice {
     air: f64,
     onset: Option<f64>,
     head: f64,
+    whistle: f64,
 }
 
 impl Voice {
@@ -137,6 +140,7 @@ impl Voice {
             air: 1.0,
             onset: None,
             head: 0.0,
+            whistle: 0.0,
         }
     }
 
@@ -196,6 +200,16 @@ impl Voice {
     }
     // ANCHOR_END: technique
 
+    // ANCHOR: whistle
+    /// From 0, the usual pulse, to 1, a flow that swells and ebbs smoothly and is never shut off:
+    /// one pure tone, as in the highest notes of all.
+    pub fn whistle(&mut self, share: f64) {
+        if share.is_finite() {
+            self.whistle = share.clamp(0.0, 1.0);
+        }
+    }
+    // ANCHOR_END: whistle
+
     fn noise(&mut self) -> f64 {
         random(&mut self.seed)
     }
@@ -249,10 +263,14 @@ impl Voice {
             } else {
                 0.2
             };
+            let mut flow = pulse(s.phase, step, opening, closing);
+            if self.whistle > 0.0 {
+                flow += self.whistle * (PURE * (TAU * s.phase).sin() - flow);
+            }
             sum += s.level
                 * (1.0 + SWELL * swell)
                 * (1.0 + s.shimmer)
-                * (voicing * pulse(s.phase, step, opening, closing) + open * breath);
+                * (voicing * flow + open * breath);
         }
         sum
     }

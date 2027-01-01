@@ -16,7 +16,7 @@ use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
 /// Each take's name, how many versions it has and which singers may be asked for it. The takes
 /// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 20] = [
+pub const TAKES: [(&str, usize, &[usize]); 21] = [
     ("tone", 4, &[0, 1, 2, 3, 4]),
     ("onset", 3, &[0, 1, 2, 3, 4]),
     ("join", 3, &[0, 1, 2, 3, 4]),
@@ -37,6 +37,7 @@ pub const TAKES: [(&str, usize, &[usize]); 20] = [
     ("lock", 3, &[0]),
     ("drift", 2, &[0]),
     ("straw", 3, &[0]),
+    ("whistle", 3, &[0]),
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -977,6 +978,46 @@ pub fn exercise(version: usize) -> Felt {
 }
 // ANCHOR_END: exercise
 
+// ANCHOR: high
+/// The soprano's highest notes, C6, D6, E6 and G6, each with a shape, found by search, whose
+/// second resonance is on the note.
+pub const HIGH: [(u8, Shape); 4] = [
+    (84, [6.3, 0.9, 2.0, 1.2, 8.0, 5.7, 8.0, 0.8]),
+    (86, [7.8, 1.1, 3.7, 2.1, 6.8, 3.6, 5.1, 0.3]),
+    (88, [8.0, 1.1, 6.2, 2.4, 6.3, 2.3, 3.8, 0.2]),
+    (91, [6.2, 1.3, 8.0, 3.5, 6.1, 1.6, 2.5, 0.2]),
+];
+// ANCHOR_END: high
+
+/// The seconds for each of the high notes.
+pub const PEAK: f64 = 0.9;
+
+/// Up to G6: the mouth left on "a", following the note, or following it with a whistle's tone.
+fn whistle(who: usize, version: usize) -> Vec<f64> {
+    let mut tract = singer(who, RATE);
+    // ANCHOR: climb
+    // Light folds, a mouth held fairly still, and the same strength of voice throughout.
+    tract.head(1.0);
+    tract.loosen(0.2);
+    tract.set(VOLUME, 0.04);
+    if version == 2 {
+        tract.whistle(1.0);
+    }
+    let mut out = Vec::new();
+    for (note, shape) in HIGH {
+        if version > 0 {
+            set_shape(&mut tract, &shape);
+        }
+        tract.note_on(note, 0.8);
+        run(&mut tract, &mut out, PEAK - 0.1, |_, _| {});
+        tract.note_off(note);
+        run(&mut tract, &mut out, 0.1, |_, _| {});
+    }
+    // ANCHOR_END: climb
+    run(&mut tract, &mut out, 0.4, |_, _| {});
+    out
+}
+
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
@@ -1007,6 +1048,7 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "room" => room(version),
         "lock" => lock(version),
         "drift" => drift(version),
-        _ => exercise(version).sound,
+        "straw" => exercise(version).sound,
+        _ => whistle(who, version),
     }
 }
