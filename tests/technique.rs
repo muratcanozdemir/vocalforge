@@ -27,7 +27,7 @@ use technique::{
 const RATE: f64 = 48_000.0;
 
 fn which(name: &str) -> usize {
-    TAKES.iter().position(|t| t.0 == name).unwrap()
+    TAKES.iter().position(|t| t.name == name).unwrap()
 }
 
 fn part(sound: &[f64], from: f64, to: f64) -> &[f64] {
@@ -72,9 +72,10 @@ fn pitch(sound: &[f64], hz: f64) -> f64 {
 
 #[test]
 fn every_take_sounds_and_stays_inside_full_scale() {
-    for (which, (name, versions, who)) in TAKES.into_iter().enumerate() {
-        for &singer in who {
-            for version in 0..versions {
+    for (which, t) in TAKES.iter().enumerate() {
+        let name = t.name;
+        for &singer in t.who {
+            for version in 0..t.versions.len() {
                 let sound = take(which, version, singer);
                 let peak = sound.iter().fold(0.0_f64, |m, s| m.max(s.abs()));
                 assert!(peak > 0.02 && peak <= 1.0, "{name} {version}: {peak}");

@@ -14,30 +14,177 @@ use vocalforge::voice::Life;
 use super::music::{CHORALE, RATE};
 use super::singers::{LATE, SINGERS, VOWEL_SHAPES, singer};
 
-/// Each take's name, how many versions it has and which singers may be asked for it. The takes
-/// for the whole choir have no singer of their own.
-pub const TAKES: [(&str, usize, &[usize]); 21] = [
-    ("tone", 4, &[0, 1, 2, 3, 4]),
-    ("onset", 3, &[0, 1, 2, 3, 4]),
-    ("join", 3, &[0, 1, 2, 3, 4]),
-    ("modify", 2, &[1]),
-    ("ring", 2, &[2, 4]),
-    ("register", 4, &[1, 2]),
-    ("blend", 6, &[0]),
-    ("tuning", 2, &[0]),
-    ("section", 2, &[0]),
-    ("breathing", 2, &[0]),
-    ("overtone", 2, &[4]),
-    ("stops", 3, &[0, 1, 2, 3, 4]),
-    ("hisses", 3, &[0, 1, 2, 3, 4]),
-    ("ending", 2, &[0]),
-    ("hum", 3, &[2, 1, 3, 4]),
-    ("nasal", 3, &[2, 1, 3]),
-    ("room", 3, &[0]),
-    ("lock", 3, &[0]),
-    ("drift", 2, &[0]),
-    ("straw", 3, &[0]),
-    ("whistle", 3, &[0]),
+/// A take, as the book offers it and `examples/techniques.rs` names its files.
+// Not every program reads every field.
+#[allow(dead_code)]
+pub struct Take {
+    pub name: &'static str,
+    /// What each version is called on its button.
+    pub versions: &'static [&'static str],
+    /// Which singers may be asked for it, the first unless another is chosen.
+    pub who: &'static [usize],
+    /// Sung by the whole choir, and so by no singer of its own.
+    pub choir: bool,
+    /// What the book draws of it.
+    pub picture: &'static str,
+}
+
+/// Every take, in the order they are numbered.
+pub const TAKES: [Take; 21] = [
+    Take {
+        name: "tone",
+        versions: &["clear", "breathy", "soft", "loud"],
+        who: &[0, 1, 2, 3, 4],
+        choir: false,
+        picture: "spectrum",
+    },
+    Take {
+        name: "onset",
+        versions: &["balanced", "breathy", "hard"],
+        who: &[0, 1, 2, 3, 4],
+        choir: false,
+        picture: "loudness",
+    },
+    Take {
+        name: "join",
+        versions: &["legato", "staccato", "slide"],
+        who: &[0, 1, 2, 3, 4],
+        choir: false,
+        picture: "pitch",
+    },
+    Take {
+        name: "modify",
+        versions: &["mouth held still", "mouth opening"],
+        who: &[1],
+        choir: false,
+        picture: "loudness",
+    },
+    Take {
+        name: "ring",
+        versions: &["without the ring", "with the ring"],
+        who: &[2, 4],
+        choir: false,
+        picture: "outline",
+    },
+    Take {
+        name: "register",
+        versions: &["chest", "head", "flip half way", "mixed"],
+        who: &[1, 2],
+        choir: false,
+        picture: "spectra",
+    },
+    Take {
+        name: "blend",
+        versions: &[
+            "straight, matched",
+            "some vibrato, matched",
+            "wide vibrato, matched",
+            "straight, mouths apart",
+            "some vibrato, mouths apart",
+            "wide vibrato, mouths apart",
+        ],
+        who: &[0],
+        choir: true,
+        picture: "spectra",
+    },
+    Take {
+        name: "tuning",
+        versions: &["as a piano", "pure"],
+        who: &[0],
+        choir: true,
+        picture: "beats",
+    },
+    Take {
+        name: "section",
+        versions: &["one to a part", "three to a part"],
+        who: &[0],
+        choir: true,
+        picture: "spectra",
+    },
+    Take {
+        name: "breathing",
+        versions: &["all breathe together", "breathe in turn"],
+        who: &[0],
+        choir: true,
+        picture: "loudness",
+    },
+    Take {
+        name: "overtone",
+        versions: &["plain drone", "whistled tune"],
+        who: &[4],
+        choir: false,
+        picture: "spectra",
+    },
+    Take {
+        name: "stops",
+        versions: &["pa", "ta", "ka"],
+        who: &[0, 1, 2, 3, 4],
+        choir: false,
+        picture: "spectra",
+    },
+    Take {
+        name: "hisses",
+        versions: &["fa", "sa", "sha"],
+        who: &[0, 1, 2, 3, 4],
+        choir: false,
+        picture: "spectra",
+    },
+    Take {
+        name: "ending",
+        versions: &["all on the beat", "each in their own time"],
+        who: &[0],
+        choir: true,
+        picture: "loudness",
+    },
+    Take {
+        name: "hum",
+        versions: &["mm, then a", "nn, then a", "ng, then a"],
+        who: &[2, 1, 3, 4],
+        choir: false,
+        picture: "spectra",
+    },
+    Take {
+        name: "nasal",
+        versions: &["plain", "through the nose", "twang"],
+        who: &[2, 1, 3],
+        choir: false,
+        picture: "outline",
+    },
+    Take {
+        name: "room",
+        versions: &["no room", "a practice room", "a church"],
+        who: &[0],
+        choir: true,
+        picture: "loudness",
+    },
+    Take {
+        name: "lock",
+        versions: &["not listening", "listening", "too eager"],
+        who: &[0],
+        choir: true,
+        picture: "beats",
+    },
+    Take {
+        name: "drift",
+        versions: &["held by a piano", "on their own"],
+        who: &[0],
+        choir: true,
+        picture: "height",
+    },
+    Take {
+        name: "straw",
+        versions: &["open a", "through a straw", "lip trill"],
+        who: &[0],
+        choir: true,
+        picture: "spectra",
+    },
+    Take {
+        name: "whistle",
+        versions: &["mouth left on a", "mouth following", "whistle tone"],
+        who: &[0],
+        choir: false,
+        picture: "loudness",
+    },
 ];
 
 fn samples(seconds: f64) -> usize {
@@ -1021,8 +1168,13 @@ fn whistle(who: usize, version: usize) -> Vec<f64> {
 /// The `version`th take of [`TAKES`]`[which]`, by the singer `who` if it is a single singer's.
 pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     let which = which.min(TAKES.len() - 1);
-    let (name, versions, singers) = TAKES[which];
-    let version = version.min(versions - 1);
+    let Take {
+        name,
+        versions,
+        who: singers,
+        ..
+    } = TAKES[which];
+    let version = version.min(versions.len() - 1);
     let who = if singers.contains(&who) {
         who
     } else {
@@ -1049,6 +1201,7 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
         "lock" => lock(version),
         "drift" => drift(version),
         "straw" => exercise(version).sound,
-        _ => whistle(who, version),
+        "whistle" => whistle(who, version),
+        _ => unreachable!("no take is called {name}"),
     }
 }

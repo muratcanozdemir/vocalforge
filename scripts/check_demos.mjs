@@ -101,6 +101,9 @@ try {
         assert(peak <= 1.0001, `${page}: ${what} is louder than full scale: ${peak}`);
         console.log(`${page}: ${what}: peak ${peak.toFixed(2)}`);
         await run(`${root}.dataset.peak = 0`);
+        // One sound at a time, so no more than one meter: those of stopped sounds must be gone.
+        const meters = await run(`Number(document.body.dataset.meters)`);
+        assert(meters <= 1, `${page}: ${meters} meters are still running after ${what}`);
       };
       const names = await run(`[...${root}.querySelectorAll("button.play")].map((b) => b.textContent)`);
       assert(names.length, `${page} has nothing to play`);
@@ -114,6 +117,9 @@ try {
           await listen(name);
           await key("keyUp");
         } else {
+          // The sound is computed away from the page: wait for it, then forget what the one before
+          // it was heard at meanwhile.
+          await until(`${name} on ${page} to be computed`, () => run(`!${b}.disabled && (${root}.dataset.peak = 0, true)`), 60000);
           await listen(name);
         }
       }

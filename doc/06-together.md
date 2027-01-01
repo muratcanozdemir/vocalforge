@@ -63,6 +63,9 @@ the loudest a file can hold:
 
 The chorale is older and simpler, and gives each singer equal power.
 
+The listings above make the files. The page at the top mixes as it plays, more roughly: in place of
+the *A* curve it only cuts the low end, and it counts the silences too.
+
 ### What is missing
 
 The five stand in no room here: nothing echoes, and all are at the same spot. [Chapter

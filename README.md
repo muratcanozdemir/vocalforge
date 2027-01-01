@@ -25,7 +25,8 @@ The Python scripts need NumPy.
 
 ## Build
 
-Needs mdBook and mdbook-katex, and Node for the checks.
+Needs mdBook and mdbook-katex, and Node 22 or later for the checks. The demo check also needs Google
+Chrome (or set `CHROME` to another Chromium).
 
 ```sh
 scripts/build.sh              # the book with its demos, in book/
@@ -34,6 +35,7 @@ cargo test
 cargo run --release --example sing -- out
 cargo run --release --example pieces -- out && python3 -I scripts/mix.py out
 cargo run --release --example techniques -- out
+cargo run --release --example glide -- out
 cargo run --release --example sing -- out && node scripts/test_wasm.mjs out  # page = examples
 ```
 

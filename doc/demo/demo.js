@@ -23,6 +23,39 @@ const wasm = bytes.then((b) => WebAssembly.instantiate(b)).then((m) => m.instanc
 /** What a function of the module left in its buffer. */
 const floats = (w, count) => new Float32Array(w.memory.buffer, w.out(), count).slice();
 
+/** Runs steps in the worker, and gives what each made: see `compute.js`. */
+const compute = (() => {
+  const waiting = new Map();
+  let worker;
+  let id = 0;
+  const start = () => {
+    worker = new Worker(here("compute.js"));
+    worker.onmessage = ({ data }) => {
+      const { resolve, reject } = waiting.get(data.id);
+      waiting.delete(data.id);
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.results);
+    };
+    worker.onerror = () => {
+      for (const { reject } of waiting.values()) reject(new Error("the computing stopped"));
+      waiting.clear();
+      // The next press starts another.
+      worker.terminate();
+      worker = undefined;
+    };
+    bytes.then((module) => worker.postMessage({ module }));
+  };
+  return async (...steps) => {
+    if (!worker) start();
+    // After the module: messages are handled in the order they are sent.
+    await bytes;
+    return new Promise((resolve, reject) => {
+      waiting.set(++id, { resolve, reject });
+      worker.postMessage({ id, steps });
+    });
+  };
+})();
+
 let context;
 function audio() {
   context ??= new AudioContext({ sampleRate: RATE });
@@ -33,19 +66,50 @@ function audio() {
 /** Stops whatever on the page is sounding. Only one thing plays at a time. */
 let stopSound = () => {};
 
-/** Watches a node and leaves the loudest sample it has seen on the demo, for the page's test. */
+/** The last sound asked for: one that takes long to compute must not cut in on a later one. */
+let asked = 0;
+
+/** To be called when a button is pressed. Tells, later, whether it is still the last one. */
+function claim() {
+  // While the press still counts as one, so that the browser lets the page make sound.
+  audio();
+  const mine = ++asked;
+  return () => mine === asked;
+}
+
+/** Stops the sound, and any that is still on its way. */
+function hush() {
+  asked++;
+  stopSound();
+}
+
+/**
+ * Watches a node and leaves the loudest sample it has seen on the demo, for the page's test.
+ * Gives what stops the watching.
+ */
 function meter(root, node) {
   const analyser = new AnalyserNode(node.context, { fftSize: 2048 });
   node.connect(analyser);
   const wave = new Float32Array(analyser.fftSize);
+  let timer;
   const look = () => {
     analyser.getFloatTimeDomainData(wave);
     const peak = wave.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
     root.dataset.peak = Math.max(peak, Number(root.dataset.peak) || 0);
-    setTimeout(look, 40);
   };
-  look();
-  return analyser;
+  const watch = () => {
+    look();
+    timer = setTimeout(watch, 40);
+  };
+  // How many are watching, also for the page's test.
+  const count = (by) => (document.body.dataset.meters = Number(document.body.dataset.meters ?? 0) + by);
+  count(1);
+  watch();
+  return () => {
+    clearTimeout(timer);
+    look();
+    count(-1);
+  };
 }
 
 /**
@@ -57,7 +121,7 @@ function play(root, sounds, levels, tick = () => {}) {
   const ctx = audio();
   const out = new GainNode(ctx);
   out.connect(ctx.destination);
-  meter(root, out);
+  const unwatch = meter(root, out);
   const at = ctx.currentTime + 0.05;
   const gains = sounds.map((samples, i) => {
     const buffer = new AudioBuffer({ length: samples.length, sampleRate: RATE });
@@ -73,6 +137,7 @@ function play(root, sounds, levels, tick = () => {}) {
   const stop = () => {
     if (over) return;
     over = true;
+    unwatch();
     out.disconnect();
     tick(null);
   };
@@ -111,16 +176,17 @@ function button(parent, text, click, kind = "") {
   return b;
 }
 
-/** Lets the page show that it is busy before a long computation holds it up. */
+/** Shows that a button's sound is being computed. */
 async function busy(b, work) {
   const text = b.textContent;
   b.disabled = true;
   b.textContent = "Singing…";
-  await new Promise((done) => setTimeout(done, 30));
-  const result = work();
-  b.disabled = false;
-  b.textContent = text;
-  return result;
+  try {
+    return await work();
+  } finally {
+    b.disabled = false;
+    b.textContent = text;
+  }
 }
 
 function select(parent, label, options, change) {
@@ -505,11 +571,13 @@ function source(root, w) {
     }
   };
   const hear = (slot, colour) => (b) =>
-    busy(b, () => {
+    busy(b, async () => {
+      const wanted = claim();
+      const singer = who;
       const [e, c] = slot ? [effort, corner] : [0.5, 2000];
-      const sound = floats(w, w.held(who, e, c, EVERYTHING));
+      const [sound, raw] = await compute(["held", who, e, c, EVERYTHING], ["spectrum", 1]);
+      if (!wanted() || singer !== who) return;
       // The outline over the harmonics: at each frequency, the loudest within half a harmonic.
-      const raw = floats(w, w.spectrum(1));
       const f0 = 440 * 2 ** ((w.held_note(who) - 69) / 12);
       const reach = Math.ceil((0.55 * f0) / (8000 / raw.length));
       const db = [...raw].map((_, i) => raw.subarray(Math.max(0, i - reach), i + reach + 1).reduce((m, v) => Math.max(m, v), -999));
@@ -541,7 +609,12 @@ function singers(root, w) {
     const card = add(cards, "div");
     const areas = [...Array(8).keys()].map((i) => w.area(who, 0, i));
     const length = w.tube_length(who);
-    button(card, `▶ ${name}, ${named(w.held_note(who))}`, (b) => busy(b, () => play(root, [floats(w, w.held(who, 0.5, 2000, 31))], [1])), "play");
+    button(card, `▶ ${name}, ${named(w.held_note(who))}`, (b) =>
+      busy(b, async () => {
+        const wanted = claim();
+        const [sound] = await compute(["held", who, 0.5, 2000, 31]);
+        if (wanted()) play(root, [sound], [1]);
+      }), "play");
     const side = figure(card, `Tube, ${length} cm. Dashed: the "ah" for men.`, 150, 320);
     side.begin();
     drawTube(side, areas, COLOURS[who], { ghost: plain });
@@ -549,28 +622,8 @@ function singers(root, w) {
   });
 }
 
-/** The pitch of a sound every hundredth of a second, in cents from `hz`. */
-function pitches(sound, hz, slowest = 0.9, fastest = 1.1) {
-  const [low, high] = [Math.floor(RATE / (hz * fastest)), Math.ceil(RATE / (hz * slowest))];
-  const size = 1024;
-  const out = [];
-  for (let at = 0; at + size + high < sound.length; at += 480) {
-    const d = [];
-    for (let lag = low; lag <= high; lag++) {
-      let sum = 0;
-      for (let i = 0; i < size; i++) sum += (sound[at + i] - sound[at + i + lag]) ** 2;
-      d.push(sum);
-    }
-    const k = d.indexOf(Math.min(...d));
-    const bend = d[k - 1] - 2 * d[k] + d[k + 1];
-    const shift = bend ? (0.5 * (d[k - 1] - d[k + 1])) / bend : 0;
-    out.push(1200 * Math.log2(RATE / (low + k + shift) / hz));
-  }
-  return out;
-}
-
 /** The kinds of unsteadiness, each to be switched off. */
-function life(root, w) {
+async function life(root, w) {
   const kinds = ["jitter and shimmer", "slow wandering", "mouth wobble", "scoop into the note", "vibrato"];
   let [who, bits] = [2, 31];
   const row = add(root, "div", { class: "row" });
@@ -578,8 +631,7 @@ function life(root, w) {
   const buttons = add(root, "div", { class: "row" });
   const pitch = figure(root, "Pitch over the four seconds, in cents from the note (100 cents is a semitone)", 200);
   const loud = figure(root, "Loudness over the same time", 110);
-  const show = (sound) => {
-    const hz = 440 * 2 ** ((w.held_note(who) - 69) / 12);
+  const show = (sound, measured) => {
     pitch.begin();
     for (const cents of [-50, 0, 50]) {
       pitch.globalAlpha = 0.2;
@@ -587,7 +639,7 @@ function life(root, w) {
       pitch.globalAlpha = 1;
       mark(pitch, `${cents > 0 ? "+" : ""}${cents}`, 2, 96 - 1.6 * cents, "left");
     }
-    const found = pitches(sound, hz).slice(0, 345);
+    const found = measured.slice(0, 345);
     pitch.lineWidth = 2;
     trace(pitch, found, (v) => Math.min(195, Math.max(5, 100 - 1.6 * v)), ORANGE, 0, (640 * found.length) / 400);
     const levels = [];
@@ -598,9 +650,13 @@ function life(root, w) {
     loud.begin();
     trace(loud, levels, (v) => 105 - (v / most) * 98, GREEN);
   };
-  const sing = () => {
-    const sound = floats(w, w.held(who, 0.5, 2000, bits));
-    show(sound);
+  // The last singing asked for is the one drawn: they come back in the order they were asked.
+  let sung = 0;
+  const sing = async () => {
+    const mine = ++sung;
+    const hz = 440 * 2 ** ((w.held_note(who) - 69) / 12);
+    const [sound, measured] = await compute(["held", who, 0.5, 2000, bits], ["pitches", hz]);
+    if (mine === sung) show(sound, measured);
     return sound;
   };
   select(row, "Singer", SINGERS, (i) => {
@@ -618,15 +674,21 @@ function life(root, w) {
     });
     return box;
   });
+  const hear = (b) =>
+    busy(b, async () => {
+      const wanted = claim();
+      const sound = await sing();
+      if (wanted()) play(root, [sound], [1]);
+    });
   const all = (on) => (b) => {
     bits = on ? 31 : 0;
     for (const box of checks) box.checked = on;
-    return busy(b, () => play(root, [sing()], [1]));
+    return hear(b);
   };
-  button(buttons, "▶ Play as ticked", (b) => busy(b, () => play(root, [sing()], [1])), "play");
+  button(buttons, "▶ Play as ticked", hear, "play");
   button(buttons, "▶ A machine (all off)", all(false), "play");
   button(buttons, "▶ A person (all on)", all(true), "play");
-  sing();
+  await sing();
 }
 
 /** A singer through the five vowels, with the resonances drawn as they move. */
@@ -668,16 +730,19 @@ function vowels(root, w) {
     }
   };
   const hear = (fitted) => (b) =>
-    busy(b, () => {
-      // Each trace reading is three numbers, one every 25 ms of 7.5 seconds.
-      made[fitted] ??= (() => {
-        const all = floats(w, w.vowels(who, fitted));
-        return { trace: [...all.slice(0, 900)], sound: all.slice(900) };
-      })();
-      play(root, [made[fitted].sound], [1], draw);
+    busy(b, async () => {
+      const wanted = claim();
+      const singer = who;
+      if (!made[fitted]) {
+        // Each trace reading is three numbers, one every 25 ms of 7.5 seconds.
+        const [all] = await compute(["vowels", singer, fitted]);
+        if (singer !== who) return;
+        made[fitted] = { trace: [...all.slice(0, 900)], sound: all.slice(900) };
+      }
+      if (wanted()) play(root, [made[fitted].sound], [1], draw);
     });
   select(row, "Singer", SINGERS, (i) => {
-    stopSound();
+    hush();
     who = i;
     made.length = 0;
     draw();
@@ -747,7 +812,7 @@ function choir(root, w) {
   };
   let ready;
   const stop = () => {
-    stopSound();
+    hush();
     playing = false;
   };
   const start = button(
@@ -755,8 +820,14 @@ function choir(root, w) {
     "▶ Play",
     async (b) => {
       if (playing) return stop();
+      const wanted = claim();
       const chosen = which;
-      ready ??= await busy(b, () => SINGERS.map((_, i) => floats(w, w.piece(chosen, i))));
+      if (!ready) {
+        const sounds = await busy(b, () => compute(...SINGERS.map((_, i) => ["piece", chosen, i])));
+        if (chosen !== which) return;
+        ready = sounds;
+      }
+      if (!wanted()) return;
       levels = mix(ready);
       gains = play(root, ready, levels.map((l, i) => (on[i] ? l : 0)), (t) => {
         if (t == null) {
@@ -794,66 +865,6 @@ function choir(root, w) {
 
 /* The techniques: each take of `examples/shared/technique.rs` in its versions. */
 
-// In the order of `TAKES`: the buttons, the singers that may be asked and what to draw.
-const TAKES = {
-  tone: { id: 0, versions: ["clear", "breathy", "soft", "loud"], who: [0, 1, 2, 3, 4], picture: "spectrum" },
-  onset: { id: 1, versions: ["balanced", "breathy", "hard"], who: [0, 1, 2, 3, 4], picture: "loudness" },
-  join: { id: 2, versions: ["legato", "staccato", "slide"], who: [0, 1, 2, 3, 4], picture: "pitch" },
-  modify: { id: 3, versions: ["mouth held still", "mouth opening"], who: [1], picture: "loudness" },
-  ring: { id: 4, versions: ["without the ring", "with the ring"], who: [2, 4], picture: "outline" },
-  register: { id: 5, versions: ["chest", "head", "flip half way", "mixed"], who: [1, 2], picture: "spectra" },
-  blend: {
-    id: 6,
-    versions: ["straight, matched", "some vibrato, matched", "wide vibrato, matched", "straight, mouths apart", "some vibrato, mouths apart", "wide vibrato, mouths apart"],
-    who: [0],
-    picture: "spectra",
-  },
-  tuning: { id: 7, versions: ["as a piano", "pure"], who: [0], picture: "beats" },
-  section: { id: 8, versions: ["one to a part", "three to a part"], who: [0], picture: "spectra" },
-  breathing: { id: 9, versions: ["all breathe together", "breathe in turn"], who: [0], picture: "loudness" },
-  overtone: { id: 10, versions: ["plain drone", "whistled tune"], who: [4], picture: "spectra" },
-  stops: { id: 11, versions: ["pa", "ta", "ka"], who: [0, 1, 2, 3, 4], picture: "spectra" },
-  hisses: { id: 12, versions: ["fa", "sa", "sha"], who: [0, 1, 2, 3, 4], picture: "spectra" },
-  ending: { id: 13, versions: ["all on the beat", "each in their own time"], who: [0], picture: "loudness" },
-  hum: { id: 14, versions: ["mm, then a", "nn, then a", "ng, then a"], who: [2, 1, 3, 4], picture: "spectra" },
-  nasal: { id: 15, versions: ["plain", "through the nose", "twang"], who: [2, 1, 3], picture: "outline" },
-  room: { id: 16, versions: ["no room", "a practice room", "a church"], who: [0], picture: "loudness" },
-  lock: { id: 17, versions: ["not listening", "listening", "too eager"], who: [0], picture: "beats" },
-  drift: { id: 18, versions: ["held by a piano", "on their own"], who: [0], picture: "height" },
-  straw: { id: 19, versions: ["open a", "through a straw", "lip trill"], who: [0], picture: "spectra" },
-  whistle: { id: 20, versions: ["mouth left on a", "mouth following", "whistle tone"], who: [0], picture: "loudness" },
-};
-
-/**
- * How far the pitch near \`hz\` is from it, in cents, ten times a second. Nothing is given where
- * little sounds there.
- */
-function heights(sound, hz) {
-  const size = 8192;
-  const out = [];
-  for (let from = 0; from + size <= sound.length; from += 4800) {
-    const power = (cents) => {
-      const step = (2 * Math.PI * hz * 2 ** (cents / 1200)) / RATE;
-      let [re, im] = [0, 0];
-      for (let i = 0; i < size; i++) {
-        const x = sound[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
-        re += x * Math.cos(step * i);
-        im += x * Math.sin(step * i);
-      }
-      return Math.hypot(re, im);
-    };
-    let [best, most] = [0, 0];
-    for (let cents = -80; cents <= 30; cents += 3) {
-      const p = power(cents);
-      if (p > most) [best, most] = [cents, p];
-    }
-    // At the edge of the range it is another note, further off.
-    out.push({ cents: best > -80 && best < 28 ? best : NaN, strength: most });
-  }
-  const strongest = Math.max(...out.map((o) => o.strength));
-  return out.map((o) => (o.strength > 0.25 * strongest ? o.cents : NaN));
-}
-
 const PICTURES = {
   height: "How high the C above middle C is, each time the chord of C comes round: a line for every 10 cents, the top one as on a piano",
   spectrum: "How loud each frequency is, up to 8 kHz. Higher is louder; the last one played is drawn solid.",
@@ -865,7 +876,10 @@ const PICTURES = {
 };
 
 function technique(root, w) {
-  const take = TAKES[root.dataset.take];
+  // The takes, from the list in `examples/shared/technique.rs`.
+  const takes = JSON.parse(new TextDecoder().decode(Uint8Array.from(floats(w, w.takes()))));
+  const id = takes.findIndex((t) => t.name === root.dataset.take);
+  const take = takes[id];
   let who = take.who[0];
   const row = add(root, "div", { class: "row" });
   const buttons = add(root, "div", { class: "row" });
@@ -881,10 +895,24 @@ function technique(root, w) {
     }
     return levels;
   };
-  const measure = (sound) => {
-    const { width } = picture.canvas;
+  /** The sound of a version and what is drawn of it. */
+  const make = async (version, singer) => {
+    const note = w.held_note(singer);
+    const columns = picture.canvas.width / 4;
+    const also = {
+      height: ["heights", 4 * 440 * 2 ** ((48 - 69) / 12)],
+      // From the first note's pitch.
+      pitch: ["pitches", 440 * 2 ** ((note - 7 - 69) / 12) * 2 ** (3.5 / 12), 0.6, 1.4],
+      spectrum: ["spectrum", 1],
+      outline: ["spectrum", 1],
+      spectra: ["spectrogram", columns],
+    }[take.picture];
+    const [sound, measured] = await compute(["technique", id, version, singer], ...(also ? [also] : []));
+    return { sound, data: measure(sound, measured, singer, columns) };
+  };
+  const measure = (sound, measured, singer, columns) => {
     if (take.picture === "loudness") return loudness(sound);
-    if (take.picture === "height") return heights(sound, 4 * 440 * 2 ** ((48 - 69) / 12));
+    if (take.picture === "height") return measured;
     if (take.picture === "beats") {
       // A narrow band: the sound turned down to nothing at 654 Hz, then smoothed.
       const keep = Math.exp((-2 * Math.PI * 8) / RATE);
@@ -899,24 +927,20 @@ function technique(root, w) {
       return loudness(level.subarray(0.3 * RATE));
     }
     if (take.picture === "pitch") {
-      // From the first note's pitch. Silence has none.
-      const root = 440 * 2 ** ((w.held_note(who) - 7 - 69) / 12);
+      // Silence has no pitch.
       const loud = loudness(sound);
       const quiet = 0.15 * Math.max(...loud);
-      return pitches(sound, root * 2 ** (3.5 / 12), 0.6, 1.4).map((c, i) => (loud[Math.floor(i / 2)] > quiet ? c + 350 : NaN));
+      return measured.map((c, i) => (loud[Math.floor(i / 2)] > quiet ? c + 350 : NaN));
     }
     if (take.picture === "spectrum" || take.picture === "outline") {
       // Every harmonic by itself, or the outline over them as in the chapter on the source.
-      const raw = floats(w, w.spectrum(1));
-      const f0 = 440 * 2 ** ((w.held_note(who) - 69) / 12);
-      const reach = take.picture === "outline" ? Math.ceil((0.55 * f0) / (8000 / raw.length)) : 3;
-      return [...raw].map((_, i) => raw.subarray(Math.max(0, i - reach), i + reach + 1).reduce((m, v) => Math.max(m, v), -999));
+      const f0 = 440 * 2 ** ((w.held_note(singer) - 69) / 12);
+      const reach = take.picture === "outline" ? Math.ceil((0.55 * f0) / (8000 / measured.length)) : 3;
+      return [...measured].map((_, i) => measured.subarray(Math.max(0, i - reach), i + reach + 1).reduce((m, v) => Math.max(m, v), -999));
     }
     // A column of spectrum for every few pixels.
-    const columns = width / 4;
-    const all = floats(w, w.spectrogram(columns));
-    const tall = all.length / columns;
-    return [...Array(columns).keys()].map((i) => all.subarray(i * tall, (i + 1) * tall));
+    const tall = measured.length / columns;
+    return [...Array(columns).keys()].map((i) => measured.subarray(i * tall, (i + 1) * tall));
   };
   const draw = (seconds, length) => {
     const { width, height } = picture.canvas;
@@ -979,13 +1003,14 @@ function technique(root, w) {
     }
   };
   const hear = (version) => (b) =>
-    busy(b, () => {
-      const key = `${who} ${version}`;
+    busy(b, async () => {
+      const wanted = claim();
+      const singer = who;
+      const key = `${singer} ${version}`;
       if (!made.has(key)) {
-        const sound = floats(w, w.technique(take.id, version, who));
-        const data = measure(sound);
-        made.set(key, { sound, data, name: take.versions[version], colour: colours[version % 2] });
+        made.set(key, { ...(await make(version, singer)), name: take.versions[version], colour: colours[version % 2] });
       }
+      if (!wanted() || singer !== who) return;
       const next = made.get(key);
       drawn = [next, ...drawn.filter((d) => d !== next)].slice(0, 2);
       if (drawn[1]) drawn[1] = { ...drawn[1], colour: next.colour === ORANGE ? BLUE : ORANGE };
@@ -995,7 +1020,7 @@ function technique(root, w) {
     });
   if (take.who.length > 1) {
     select(row, "Singer", take.who.map((i) => SINGERS[i]), (i) => {
-      stopSound();
+      hush();
       who = take.who[i];
       drawn = [];
       draw();
@@ -1009,8 +1034,8 @@ const DEMOS = { tube, source, singers, life, vowels, choir, technique };
 
 for (const root of document.querySelectorAll(".demo")) {
   wasm
-    .then((w) => {
-      DEMOS[root.dataset.demo](root, w);
+    .then(async (w) => {
+      await DEMOS[root.dataset.demo](root, w);
       root.dataset.drawn = "true";
     })
     .catch((error) => {

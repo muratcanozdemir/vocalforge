@@ -36,6 +36,9 @@ which when tried as far as the fit allows sounded synthetic.
 
 So these vowels are guesses that start from the right voice. Nobody's "ee" is in them.
 
+Not every one is reached. The shapes for "e", "i" and "o" come within 4 % of what was asked, but
+the "oo" of the alto, tenor, baritone and bass misses one resonance by 17 to 24 %.
+
 ### The way between
 
 Changing the areas in a straight line from one vowel to another does not move the resonances in a
@@ -48,7 +51,7 @@ the range between its ends, in octaves:
 | soprano | 0.31 | 0.01 |
 | alto | 0.08 | 0.01 |
 | tenor | 0.15 | 0.00 |
-| baritone | 0.21 | 0.00 |
+| baritone | 0.21 | 0.01 |
 | bass | 0.18 | 0.03 |
 
 An octave is a doubling, so 0.31 is nearly a quarter more, or a fifth less, than it should be.
