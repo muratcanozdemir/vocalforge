@@ -41,7 +41,8 @@ they sang a moment ago with what they heard their neighbour sing then:
 A correction that is small beside the delay settles. A large one is still pushing when the error has
 already gone, carries the pitch past, and has to push back. With a delay \\( D \\) and a correction
 rate \\( k \\) this hunting never dies once \\( kD > \pi/2 \\). Here \\( D \\) is 0.15 s, so the
-limit is about 10 a second.
+limit is about 10 a second. The eager singers here correct at 9, just short of it: they overshoot
+and waver, and settle only late in the chord.
 
 ### The comma
 

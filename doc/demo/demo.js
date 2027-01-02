@@ -325,6 +325,105 @@ function drawResponse(c, w, areas, length, colour) {
   }
 }
 
+/** The numbers in one look at a mouth: as `LOOK` in `examples/shared/technique.rs`. */
+const LOOK = 15;
+
+/** The mouths of a take, from what `mouths` left: each singer's looks, one after another. */
+function looks(all) {
+  const [singers, count] = all;
+  return [...Array(singers).keys()].map((s) =>
+    [...Array(count).keys()].map((i) => {
+      const from = 2 + (s * count + i) * LOOK;
+      const v = all.subarray(from, from + LOOK);
+      const [length, at, most, hiss, nose, pursed, straw] = v.subarray(8);
+      return { areas: [...v.subarray(0, 8)], length, at, most, hiss, nose, pursed, straw };
+    }),
+  );
+}
+
+const between = (values, share) => {
+  const at = share * (values.length - 1);
+  const below = Math.min(values.length - 2, Math.floor(at));
+  return values[below] + (at - below) * (values[below + 1] - values[below]);
+};
+
+/**
+ * One singer's tube from the side, folds on the left, with the nose above it. `cm` is the length
+ * that fills the width, `middle` the tube's height on the canvas and `tall` half its widest.
+ */
+function drawPassages(c, m, colour, nose, { cm, middle, tall, ghost, noseAt }) {
+  const { width } = c.canvas;
+  const ink = getComputedStyle(c.canvas).color;
+  const x = (length) => 8 + (length / cm) * (width - 16);
+  const half = (area) => Math.sqrt(area / 8) * tall;
+  /** A passage from `left` to `right` cm, its area given along it from 0 to 1. */
+  const passage = (area, left, right, level, fill, dashed = false) => {
+    const shares = [...Array(81).keys()].map((i) => i / 80);
+    c.beginPath();
+    shares.forEach((s, i) => c[i ? "lineTo" : "moveTo"](x(left + s * (right - left)), level - half(area(s))));
+    for (const s of shares.toReversed()) c.lineTo(x(left + s * (right - left)), level + half(area(s)));
+    c.closePath();
+    c.strokeStyle = c.fillStyle = fill;
+    c.setLineDash(dashed ? [5, 5] : []);
+    c.lineWidth = dashed ? 1 : 2.5;
+    if (!dashed) {
+      c.globalAlpha = 0.3;
+      c.fill();
+    }
+    c.globalAlpha = dashed ? 0.5 : 1;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.setLineDash([]);
+  };
+  // Squeezed where the tongue or the lips are, over a little of the length so that it shows.
+  const open = (s) => {
+    const area = between(m.areas, s);
+    return m.at >= 0 && Math.abs(s - m.at) < 0.026 ? Math.min(area, m.most) : area;
+  };
+  if (nose && (noseAt !== undefined)) {
+    const branch = nose.branch * m.length;
+    const down = m.nose > 0;
+    passage((s) => between(nose.areas, s), branch, branch + nose.length * m.length, noseAt, down ? GREEN : ink, !down);
+    // The soft palate: a way between the two, as wide as it is open.
+    const top = middle - half(between(m.areas, nose.branch));
+    const wide = down ? 6 + 5 * m.nose : 6;
+    c.fillStyle = down ? GREEN : ink;
+    c.globalAlpha = down ? 0.3 : 0.15;
+    c.fillRect(x(branch) - wide / 2, noseAt + half(nose.areas[0]), wide, top - noseAt - half(nose.areas[0]));
+    c.globalAlpha = 1;
+    if (!down) c.fillRect(x(branch) - 9, top - 4, 18, 3);
+  }
+  passage(open, 0, m.length, middle, colour);
+  if (m.straw > 0) passage(() => 0.25, m.length, m.length + m.straw, middle, ORANGE);
+  if (ghost) passage((s) => between(ghost.areas, s), 0, ghost.length, middle, ink, true);
+  // Noise: a spray just past the narrow place.
+  if (m.hiss >= 0) {
+    c.fillStyle = ink;
+    for (let i = 0; i < 28; i++) {
+      const along = Math.random();
+      c.fillRect(x((m.hiss + 0.02 + 0.12 * along) * m.length), middle + (Math.random() - 0.5) * (6 + 30 * along), 2, 2);
+    }
+  }
+  if (m.pursed > 0) {
+    c.fillStyle = colour;
+    const gap = half(m.areas.at(-1)) * (1 - 0.5 * m.pursed);
+    for (const side of [-1, 1]) c.fillRect(x(m.length), middle + side * gap - (side < 0 ? 12 : 0), 6, 12);
+  }
+}
+
+/** In words, what a mouth is doing beyond its shape. */
+function doing(m, usual) {
+  const place = m.at >= 0.99 ? "lips" : m.at >= 0.93 ? "teeth" : m.at >= 0.84 ? "ridge behind the teeth" : m.at >= 0.7 ? "hard palate" : "soft palate";
+  const said = [];
+  if (m.at >= 0 && m.most < 1) said.push(`${m.most < 0.01 ? "shut" : "narrowed"} at the ${place}`);
+  if (m.hiss >= 0) said.push("hissing");
+  if (m.nose > 0) said.push("way to the nose open");
+  if (m.pursed > 0) said.push("lips pursed");
+  if (m.straw > 0) said.push("a straw in the lips");
+  if (usual && Math.abs(m.length - usual) > 0.5) said.push(`tube ${Math.abs(m.length - usual).toFixed(1)} cm ${m.length < usual ? "shorter" : "longer"}`);
+  return said.join(", ");
+}
+
 /** A side view of a head with the tube bent to where it lies. A sketch, not anybody's anatomy. */
 function drawMouth(c, areas) {
   const [throat, turn, roof] = [180, 55 * Math.PI, 180];
@@ -883,6 +982,46 @@ function technique(root, w) {
   let who = take.who[0];
   const row = add(root, "div", { class: "row" });
   const buttons = add(root, "div", { class: "row" });
+  const tubes = figure(
+    root,
+    take.choir && take.name !== "straw"
+      ? "The tubes as they stand at this moment, folds left and lips right"
+      : "The tube as it stands at this moment, folds left and lips right; above it, the nose" +
+        (take.choir ? "." : ". Dashed: this singer's plain \"a\"."),
+    take.choir && take.name !== "straw" ? 280 : 210,
+  );
+  const [numbers, count] = [floats(w, w.nose()), 8];
+  const nose = { areas: [...numbers.subarray(0, count)], branch: numbers[count], length: numbers[count + 1] };
+  const plain = (singer) => ({ areas: [...Array(8).keys()].map((i) => w.area(singer, 0, i)), length: w.tube_length(singer) });
+  // The version whose mouths are drawn, and the moment of it.
+  let shown;
+  const drawTubes = (seconds) => {
+    const { width, height } = tubes.canvas;
+    tubes.begin();
+    // A straw makes the whole much longer.
+    const cm = take.name === "straw" ? 32 : 21;
+    const usual = take.choir ? undefined : plain(who);
+    const rest = { at: -1, most: 0, hiss: -1, nose: 0, pursed: 0, straw: 0 };
+    let now = usual && [{ ...rest, ...usual }];
+    if (shown) {
+      now = shown.mouths.map((all) => all[seconds == null ? all.length - 1 : Math.min(all.length - 1, Math.floor(seconds * 100))]);
+    }
+    if (!now) return mark(tubes, "Press a play button to see the tubes", width / 2, height / 2);
+    if (now.length > 1) {
+      now.forEach((m, i) => {
+        const row = height / now.length;
+        drawPassages(tubes, m, COLOURS[i], nose, { cm, middle: row * (i + 0.5), tall: row / 2 - 4 });
+        tubes.fillStyle = getComputedStyle(tubes.canvas).color;
+        mark(tubes, SINGERS[i], width - 4, row * (i + 0.5) + 5, "right");
+      });
+      return;
+    }
+    const [m] = now;
+    drawPassages(tubes, m, BLUE, nose, { cm, middle: 142, tall: 52, noseAt: 46, ghost: usual });
+    tubes.fillStyle = getComputedStyle(tubes.canvas).color;
+    mark(tubes, doing(m, usual?.length), 4, height - 6, "left");
+    if (shown) mark(tubes, shown.name, width - 4, height - 6, "right");
+  };
   const picture = figure(root, PICTURES[take.picture], take.picture === "spectra" ? 220 : 170);
   const made = new Map();
   // The pictures of the last two versions played: the newest solid, the other faint.
@@ -907,8 +1046,9 @@ function technique(root, w) {
       outline: ["spectrum", 1],
       spectra: ["spectrogram", columns],
     }[take.picture];
-    const [sound, measured] = await compute(["technique", id, version, singer], ...(also ? [also] : []));
-    return { sound, data: measure(sound, measured, singer, columns) };
+    const results = await compute(["technique", id, version, singer], ...(also ? [also] : []), ["mouths"]);
+    const [sound, measured] = results;
+    return { sound, mouths: looks(results.at(-1)), data: measure(sound, measured, singer, columns) };
   };
   const measure = (sound, measured, singer, columns) => {
     if (take.picture === "loudness") return loudness(sound);
@@ -1016,17 +1156,24 @@ function technique(root, w) {
       if (drawn[1]) drawn[1] = { ...drawn[1], colour: next.colour === ORANGE ? BLUE : ORANGE };
       const length = next.sound.length / RATE;
       // Draw the longest of the pictures over the same width.
-      play(root, [next.sound], [1], (t) => draw(t, (length * Math.max(...drawn.map((d) => d.data.length))) / next.data.length));
+      play(root, [next.sound], [1], (t) => {
+        shown = next;
+        drawTubes(t);
+        draw(t, (length * Math.max(...drawn.map((d) => d.data.length))) / next.data.length);
+      });
     });
   if (take.who.length > 1) {
     select(row, "Singer", take.who.map((i) => SINGERS[i]), (i) => {
       hush();
       who = take.who[i];
       drawn = [];
+      shown = undefined;
+      drawTubes();
       draw();
     });
   }
   take.versions.forEach((name, version) => button(buttons, `▶ ${name}`, hear(version), "play"));
+  drawTubes();
   draw();
 }
 

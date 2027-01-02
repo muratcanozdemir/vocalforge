@@ -10,7 +10,9 @@ use vocalforge::fft::fft;
 use vocalforge::glide::{Shape, along, resonances, way};
 use vocalforge::instrument::Instrument;
 use vocalforge::output::limit;
-use vocalforge::tract::{CLOSING, EFFORT, LENGTH, PLACES, SHAPES, Tract, Tube, VIBRATO};
+use vocalforge::tract::{
+    BRANCH, CLOSING, EFFORT, LENGTH, NOSE, NOSE_LENGTH, PLACES, SHAPES, Tract, Tube, VIBRATO,
+};
 use vocalforge::voice::{Life, glottis};
 
 #[path = "../../examples/shared/music.rs"]
@@ -256,6 +258,31 @@ pub extern "C" fn technique(which: u32, version: u32, who: u32) -> u32 {
 }
 
 /* What the page draws. */
+
+/// The mouths of the last `technique`: how many singers, how many looks at each, then each
+/// singer's looks, of `technique::LOOK` numbers.
+#[unsafe(no_mangle)]
+pub extern "C" fn mouths() -> u32 {
+    let mut all = technique::mouths();
+    let most = all.iter().map(Vec::len).max().unwrap_or(0);
+    // One who stopped sooner stays as they were.
+    for looks in &mut all {
+        while looks.len() < most {
+            looks.extend_from_within(looks.len() - technique::LOOK..);
+        }
+    }
+    let head = [all.len(), most / technique::LOOK].map(|n| n as f64);
+    give(
+        head.into_iter()
+            .chain(all.iter().flatten().map(|&v| f64::from(v))),
+    )
+}
+
+/// The nose, for drawing: its areas, where it branches off and its length beside the mouth's.
+#[unsafe(no_mangle)]
+pub extern "C" fn nose() -> u32 {
+    give(NOSE.into_iter().chain([BRANCH, NOSE_LENGTH]))
+}
 
 /// How strongly the tube answers at each frequency up to 5 kHz, in dB.
 #[unsafe(no_mangle)]

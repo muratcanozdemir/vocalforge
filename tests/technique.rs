@@ -436,8 +436,12 @@ fn listening_locks_a_chord_and_eagerness_overshoots() {
     let [deaf, calm, eager] = [0, 1, 2].map(|v| take(which("lock"), v, 0));
     let rough =
         |s: &[f64], from: f64| beating(part(s, from, from + 1.6), 5.0 * frequency(CHORDS[0].0[4]));
+    // Late in the chord both that listen have settled, and the deaf have not.
     let (a, b, c) = (rough(&deaf, 3.0), rough(&calm, 3.0), rough(&eager, 3.0));
-    assert!(a > 3.0 * b && c > 3.0 * b, "{a} {b} {c}");
+    assert!(a > 3.0 * b && a > 3.0 * c, "{a} {b} {c}");
+    // Earlier the eager are still going past the note, to and fro.
+    let (b, c) = (rough(&calm, 1.0), rough(&eager, 1.0));
+    assert!(c > 1.5 * b, "{b} {c}");
 }
 
 /// The bass ends the progression, sung twice, two syntonic commas below where it began.
