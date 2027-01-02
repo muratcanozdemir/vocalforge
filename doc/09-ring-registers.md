@@ -33,19 +33,33 @@ Many trained singers, men in particular, have a strong cluster of resonances nea
 *singer's formant*. It comes from bringing the third to fifth resonances close together, which
 [Sundberg (1974)](https://doi.org/10.1121/1.1914609) traced to the shape of the lower throat.
 
-Here a search looked for shapes that keep the two lowest resonances, so the vowel stays, and bring
-the third and fourth together:
+No two throats are alike, so each singer has a shape of their own. A search changed the mouth,
+the length of the tube and the way into the nose, keeping the two lowest resonances about where
+they were, so the vowel stays, and asking for as much of the sound as it could get between 2400 and
+3600 Hz:
 
 ```rust,ignore
 {{#include ../examples/shared/technique.rs:ring}}
 ```
 
-The share of the power between 2400 and 3600 Hz rises by about 6 dB for the tenor and 7 dB for the
-bass. The same search did little for the baritone, so they are not offered.
+The share of the power in that band rises by this much:
 
-These shapes are an acoustic demonstration, not a lesson in how to do it. Their narrowest place is
-half way up the tube, not just above the folds as in Sundberg's account, and a tube with only eight
-places to set cannot describe the lower throat finely.
+| Singer | Gain | Way into the nose |
+| --- | --- | --- |
+| soprano | 1.5 dB | shut |
+| alto | 8 dB | 0.07 cm² |
+| tenor | 10 dB | 0.07 cm² |
+| baritone | 6 dB | 0.6 cm² |
+| bass | 10 dB | 0.07 cm² |
+
+The soprano gains little: at F5 the harmonics lie about 700 Hz apart, and few fall in the band. A
+small way into the nose, which some classical singers leave open
+([Sundberg and others, 2007](https://doi.org/10.1016/j.jvoice.2005.11.005)), adds little here
+except for the baritone: in the search, about 1.5 dB.
+
+These shapes are an acoustic demonstration, not a lesson in how to do it. Nobody's throat was
+measured, and a tube with only eight places to set cannot describe the lower throat finely, which
+is where Sundberg's account puts the change.
 
 ### Registers
 
