@@ -42,18 +42,28 @@ they were, so the vowel stays, and asking for as much of the sound as it could g
 {{#include ../examples/shared/technique.rs:ring}}
 ```
 
-The share of the power in that band rises by this much:
+The share of the power in that band rises by this much, each on the note the singer holds here:
 
-| Singer | Gain | Way into the nose |
-| --- | --- | --- |
-| soprano | 1.5 dB | shut |
-| alto | 8 dB | 0.07 cm² |
-| tenor | 10 dB | 0.07 cm² |
-| baritone | 6 dB | 0.6 cm² |
-| bass | 10 dB | 0.07 cm² |
+| Singer | Note | Gain | Way into the nose |
+| --- | --- | --- | --- |
+| soprano | F5 | 1.5 dB | shut |
+| alto | C4 | 8 dB | 0.07 cm² |
+| tenor | C4 | 10 dB | 0.07 cm² |
+| baritone | C3 | 6 dB | 0.6 cm² |
+| bass | C3 | 10 dB | 0.07 cm² |
 
-The soprano gains little: at F5 the harmonics lie about 700 Hz apart, and few fall in the band. A
-small way into the nose, which some classical singers leave open
+Do not read these as a ranking. F5 is high even for a soprano, while C3 is an easy note for a bass,
+and the gain changes with the note. Sung over more than an octave with the same shape, the
+gains of the bass and baritone stay within about 2 dB. The alto and tenor vary a great deal: the alto
+gains about 2 dB on G4 and 11 on C5. The soprano gains less than 2 dB on every note tried, and
+loses a little on C4. Nor does the model know effort: its folds work the same way on a strained
+note as on an easy one.
+
+Why so little for the soprano? At F5 the harmonics lie about 700 Hz apart, and few fall in the
+band. That is not all of it, since lower notes gain no more: on its held note the soprano's plain
+voice already sends more of its sound there than any of the others does on theirs.
+
+A small way into the nose, which some classical singers leave open
 ([Sundberg and others, 2007](https://doi.org/10.1016/j.jvoice.2005.11.005)), adds little here
 except for the baritone: in the search, about 1.5 dB.
 
