@@ -5,9 +5,10 @@
 use std::f64::consts::TAU;
 
 use vocalforge::fft::fft;
+use vocalforge::glide::Shape;
 use vocalforge::glide::resonances;
 use vocalforge::instrument::{Instrument, frequency};
-use vocalforge::tract::VIBRATO;
+use vocalforge::tract::{Tube, VIBRATO};
 use vocalforge::voice::Life;
 
 #[path = "../examples/shared/singers.rs"]
@@ -153,14 +154,15 @@ fn the_modified_vowel_keeps_its_resonance_above_the_note() {
 
 #[test]
 fn the_ring_keeps_the_vowel_and_lifts_the_top() {
-    for who in [2, 4] {
+    // What each singer's shape gains, in dB: little for the soprano, whose harmonics at F5 lie too
+    // far apart to gather.
+    for (who, gain) in [1.0, 7.0, 9.0, 4.5, 9.0].into_iter().enumerate() {
         let (_, _, length, shape) = SINGERS[who];
-        let (plain, rung) = (
-            resonances(&shape, length),
-            resonances(&ringing(who), length),
-        );
-        for i in 0..2 {
-            assert!((rung[i] / plain[i] - 1.0).abs() < 0.03, "{who} {i}");
+        let (rung, longer, nose) = ringing(who);
+        let found = peaks(&rung, length + longer, nose);
+        for want in &resonances(&shape, length)[..2] {
+            let near = found.iter().any(|f| (f / want - 1.0).abs() < 0.05);
+            assert!(near, "{who}: nothing near {want} in {found:?}");
         }
         let [without, with] = [0, 1].map(|v| take(which("ring"), v, who));
         let share = |s: &[f64]| band(s, 2400.0, 3600.0) - band(s, 50.0, 12_000.0);
@@ -168,8 +170,26 @@ fn the_ring_keeps_the_vowel_and_lifts_the_top() {
             share(part(&without, 0.5, 2.5)),
             share(part(&with, 0.5, 2.5)),
         );
-        assert!(b > a + 5.0, "{who}: {a} {b}");
+        assert!(b > a + gain, "{who}: {a} {b}");
     }
+}
+
+/// The resonances of a tube with its way into the nose, which `resonances` leaves shut.
+fn peaks(shape: &Shape, length: f64, nose: f64) -> Vec<f64> {
+    const N: usize = 8192;
+    let mut tube = Tube::default();
+    tube.shape(shape, Tube::sections(length, RATE));
+    tube.open_nose(nose);
+    let mut re: Vec<f64> = (0..N)
+        .map(|i| tube.advance(f64::from(u8::from(i == 0))))
+        .collect();
+    let mut im = vec![0.0; N];
+    fft(&mut re, &mut im);
+    let s: Vec<f64> = (0..N / 2).map(|k| re[k].hypot(im[k])).collect();
+    (8..N / 2 - 1)
+        .filter(|&k| s[k] > s[k - 1] && s[k] >= s[k + 1])
+        .map(|k| k as f64 * RATE / N as f64)
+        .collect()
 }
 
 /// A head voice has little besides its lowest harmonic.

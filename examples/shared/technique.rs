@@ -62,7 +62,7 @@ pub const TAKES: [Take; 21] = [
     Take {
         name: "ring",
         versions: &["without the ring", "with the ring"],
-        who: &[2, 4],
+        who: &[2, 1, 3, 4, 0],
         choir: false,
         picture: "outline",
     },
@@ -425,14 +425,20 @@ fn set_shape(tract: &mut Tract, shape: &Shape) {
 }
 
 // ANCHOR: ring
-/// Shapes found by search for the tenor and the bass: the two lowest resonances stay where they
-/// are, so the vowel is the same, and the third and fourth are brought together near 2.7 kHz.
-pub fn ringing(who: usize) -> Shape {
-    if who == 4 {
-        [1.0, 0.9, 1.2, 0.2, 3.9, 5.4, 4.7, 1.3]
-    } else {
-        [2.9, 1.1, 1.8, 0.2, 8.0, 5.7, 6.2, 1.4]
-    }
+/// Each singer's own shape for the ring, found by search on the sound: the two lowest resonances
+/// stay about where they are, so the vowel is the same, and as much as can be is sent out between
+/// 2.4 and 3.6 kHz. With it, the cm the tube is longer by, as when the larynx is lowered, and the
+/// way into the nose in cm².
+// The bass's 6.28 is an area that happens to be near 2 pi.
+#[allow(clippy::approx_constant)]
+pub fn ringing(who: usize) -> (Shape, f64, f64) {
+    [
+        ([3.38, 0.85, 3.0, 0.94, 8.0, 8.0, 8.0, 3.35], 0.0, 0.0),
+        ([2.0, 0.51, 1.23, 0.26, 4.12, 3.67, 6.89, 1.28], 0.0, 0.07),
+        ([1.51, 1.46, 2.01, 0.58, 3.78, 8.0, 8.0, 1.23], 0.6, 0.07),
+        ([1.98, 1.94, 8.0, 0.74, 6.89, 8.0, 8.0, 1.9], 0.0, 0.6),
+        ([0.86, 0.44, 0.93, 0.22, 6.28, 5.65, 4.8, 1.35], 0.0, 0.07),
+    ][who]
 }
 // ANCHOR_END: ring
 
@@ -441,7 +447,10 @@ fn ring(who: usize, version: usize) -> Vec<f64> {
     let (_, note, ..) = SINGERS[who];
     let mut tract = singer(who, RATE);
     if version == 1 {
-        set_shape(&mut tract, &ringing(who));
+        let (shape, longer, nose) = ringing(who);
+        set_shape(&mut tract, &shape);
+        tract.set(LENGTH, SINGERS[who].2 + longer);
+        tract.open_nose(nose);
     }
     tract.note_on(note, 0.8);
     let mut out = Vec::new();
