@@ -132,10 +132,10 @@ pub struct Tube {
 
 // ANCHOR: nose
 /// The areas of the passage through the nose, from the soft palate to the nostrils, in cm².
-const NOSE: [f64; PLACES] = [2.0, 3.5, 5.0, 4.5, 3.5, 2.5, 1.5, 1.2];
+pub const NOSE: [f64; PLACES] = [2.0, 3.5, 5.0, 4.5, 3.5, 2.5, 1.5, 1.2];
 /// How far along the tube the nose branches off, and its length as a share of a 17.5 cm tube.
-const BRANCH: f64 = 0.5;
-const NOSE_LENGTH: f64 = 0.65;
+pub const BRANCH: f64 = 0.5;
+pub const NOSE_LENGTH: f64 = 0.65;
 /// What is left of a wave after a section of the nose, which is narrow, folded and damp.
 const NOSE_KEPT: f64 = 0.99;
 
@@ -372,6 +372,20 @@ fn closing(hz: f64, sample_rate: f64) -> f64 {
 }
 // ANCHOR_END: closing
 
+/// How a mouth stands at one moment, for drawing it.
+#[derive(Clone, Copy)]
+pub struct Mouth {
+    /// The areas at the places, before their wobble, and the length in cm.
+    pub areas: [f64; PLACES],
+    pub length: f64,
+    /// Where it is squeezed and to what area, and where noise is made.
+    pub pinch: Option<(f64, f64)>,
+    pub hiss: Option<f64>,
+    /// The area of the way into the nose, and how far the lips are pursed.
+    pub nose: f64,
+    pub pursed: f64,
+}
+
 /// Singers with a tube for a mouth.
 pub struct Tract {
     sample_rate: f64,
@@ -486,6 +500,18 @@ impl Tract {
     /// The areas of the mouth as it is now, before its wobble.
     pub fn areas(&self) -> [f64; PLACES] {
         self.areas
+    }
+
+    /// The mouth as it is now.
+    pub fn mouth(&self) -> Mouth {
+        Mouth {
+            areas: self.areas,
+            length: self.controls.get(LENGTH),
+            pinch: self.pinch,
+            hiss: (self.hiss.1 > 0.0).then_some(self.hiss.0),
+            nose: self.tube.nose.open,
+            pursed: self.tube.pursed,
+        }
     }
 
     /// Squeezes the mouth, as [`Tube::pinched`] does, until told otherwise.

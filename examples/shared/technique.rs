@@ -7,7 +7,7 @@ use vocalforge::instrument::{Instrument, frequency};
 use vocalforge::output::limit;
 use vocalforge::room::{CHURCH, PRACTICE, Room};
 use vocalforge::tract::{
-    BREATH, CLOSING, EFFORT, LENGTH, PLACES, SHAPES, Tract, Tube, VIBRATO, VOLUME,
+    BREATH, CLOSING, EFFORT, LENGTH, Mouth, PLACES, SHAPES, SOUND, Tract, Tube, VIBRATO, VOLUME,
 };
 use vocalforge::voice::Life;
 
@@ -191,6 +191,74 @@ fn samples(seconds: f64) -> usize {
     (seconds * f64::from(RATE)).round() as usize
 }
 
+/// The samples between two looks at a mouth: a hundredth of a second.
+pub const EVERY: usize = 480;
+/// The numbers that tell of one look: the areas, the length, where it is pinched (-1 nowhere)
+/// and to what, where it hisses (-1 nowhere), the way into the nose, the pursing of the lips and
+/// the cm of straw.
+pub const LOOK: usize = PLACES + 7;
+
+/// The mouths seen while a take was sung, one list of looks for each singer.
+#[derive(Default)]
+struct Seen {
+    mouths: [Vec<f32>; 5],
+    /// Whose mouth the next samples are, if it is to be watched.
+    who: Option<usize>,
+}
+
+thread_local! {
+    static SEEN: std::cell::RefCell<Seen> = std::cell::RefCell::default();
+}
+
+fn watch(who: Option<usize>) {
+    SEEN.with_borrow_mut(|seen| seen.who = who);
+}
+
+/// Notes the mouth that made the `sample`th sample, if it is one to look at.
+fn look(sample: usize, straw: f64, mouth: impl FnOnce() -> Mouth) {
+    if !sample.is_multiple_of(EVERY) {
+        return;
+    }
+    SEEN.with_borrow_mut(|seen| {
+        let Some(who) = seen.who else { return };
+        let m = mouth();
+        let (at, most) = m.pinch.unwrap_or((-1.0, 0.0));
+        let rest = [
+            m.length,
+            at,
+            most,
+            m.hiss.unwrap_or(-1.0),
+            m.nose,
+            m.pursed,
+            straw,
+        ];
+        let looks = &mut seen.mouths[who];
+        // A singer who comes in late stood like this until then.
+        while looks.len() <= sample / EVERY * LOOK {
+            looks.extend(m.areas.iter().chain(&rest).map(|&v| v as f32));
+        }
+    });
+}
+
+/// The mouths of the last take sung: none for a singer who was not in it.
+// Only the page draws them.
+#[allow(dead_code)]
+pub fn mouths() -> Vec<Vec<f32>> {
+    SEEN.with_borrow(|seen| {
+        seen.mouths
+            .iter()
+            .filter(|looks| !looks.is_empty())
+            .cloned()
+            .collect()
+    })
+}
+
+/// One sample of the singer, and a look at their mouth.
+fn step(tract: &mut Tract, out: &mut Vec<f64>) {
+    out.push(limit(tract.advance()));
+    look(out.len() - 1, 0.0, || tract.mouth());
+}
+
 /// `seconds` of the singer, `change` called before each sample with the time.
 fn run(
     tract: &mut Tract,
@@ -200,7 +268,7 @@ fn run(
 ) {
     for i in 0..samples(seconds) {
         change(tract, i as f64 / f64::from(RATE));
-        out.push(limit(tract.advance()));
+        step(tract, out);
     }
 }
 
@@ -450,6 +518,8 @@ fn member(part: usize, seat: usize) -> Member {
     tract.set(LENGTH, SINGERS[part].2 + [0.0, 0.3, -0.3][seat]);
     tract.bend([0.0, -8.0, 7.0][seat]);
     // ANCHOR_END: section
+    // Of a section, the first is the one watched.
+    watch((seat == 0).then_some(part));
     Member { part, seat, tract }
 }
 
@@ -918,9 +988,9 @@ fn room(version: usize) -> Vec<f64> {
 /// The seconds between a pitch being sung and a singer acting on having heard it.
 pub const LAG: f64 = 0.15;
 /// How hard a singer corrects, as the share of the error put right in a second: enough to settle,
-/// or so much that the correction, always a little late, overshoots.
+/// or so much that the correction, always a little late, overshoots and wavers before it does.
 pub const CALM: f64 = 6.0;
-pub const EAGER: f64 = 13.0;
+pub const EAGER: f64 = 9.0;
 
 /// One singer's pitch, in cents from the piano's, and where it has been for the last [`LAG`].
 struct Ear {
@@ -994,7 +1064,8 @@ fn lock(version: usize) -> Vec<f64> {
         listen(&mut ears, 4, &gap, eagerness, now);
         for ((m, ear), line) in singing.iter_mut().zip(&ears).zip(&mut lines) {
             m.tract.bend(ear.cents);
-            line.push(limit(m.tract.advance()));
+            watch(Some(m.part));
+            step(&mut m.tract, line);
         }
     }
     choir(lines)
@@ -1042,12 +1113,14 @@ fn drift(version: usize) -> Vec<f64> {
             }
             for ((m, ear), line) in singing.iter_mut().zip(&ears).zip(&mut lines) {
                 m.tract.bend(ear.cents);
-                line.push(limit(m.tract.advance()));
+                watch(Some(m.part));
+                step(&mut m.tract, line);
             }
             now += 1;
         }
     }
     for (m, line) in singing.iter_mut().zip(&mut lines) {
+        watch(Some(m.part));
         run(&mut m.tract, line, 0.4, |_, _| {});
     }
     choir(lines)
@@ -1104,6 +1177,25 @@ pub fn exercise(version: usize) -> Felt {
         }
         // The breath comes and goes over a fifth of a second.
         let breath = (t / 0.2).min((2.8 - t) / 0.2).clamp(0.0, 1.0);
+        look(
+            i,
+            if version == 1 {
+                STRAW.1 as f64 * SOUND / rate
+            } else {
+                0.0
+            },
+            || Mouth {
+                areas: shape,
+                length: 17.5,
+                pinch: (version == 2).then(|| {
+                    let up = 1.0 - (2.0 * (TRILL.0 * t).fract() - 1.0).abs();
+                    (LIPS_AT, 0.02 + TRILL.1 * up * up * (3.0 - 2.0 * up))
+                }),
+                hiss: None,
+                nose: 0.0,
+                pursed: 0.0,
+            },
+        );
         let out = folds.advance(&mut tube, LUNGS * WATER * breath, shape[0]);
         still += 0.004 * (out - still);
         soft += 0.33 * (out - still - soft);
@@ -1180,6 +1272,8 @@ pub fn take(which: usize, version: usize, who: usize) -> Vec<f64> {
     } else {
         singers[0]
     };
+    SEEN.with_borrow_mut(|seen| *seen = Seen::default());
+    watch(Some(0));
     match name {
         "tone" => tone(who, version),
         "onset" => onset(who, version),
