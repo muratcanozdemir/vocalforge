@@ -347,70 +347,6 @@ const between = (values, share) => {
   return values[below] + (at - below) * (values[below + 1] - values[below]);
 };
 
-/**
- * One singer's tube from the side, folds on the left, with the nose above it. `cm` is the length
- * that fills the width, `middle` the tube's height on the canvas and `tall` half its widest.
- */
-function drawPassages(c, m, colour, nose, { cm, middle, tall, ghost, noseAt }) {
-  const { width } = c.canvas;
-  const ink = getComputedStyle(c.canvas).color;
-  const x = (length) => 8 + (length / cm) * (width - 16);
-  const half = (area) => Math.sqrt(area / 8) * tall;
-  /** A passage from `left` to `right` cm, its area given along it from 0 to 1. */
-  const passage = (area, left, right, level, fill, dashed = false) => {
-    const shares = [...Array(81).keys()].map((i) => i / 80);
-    c.beginPath();
-    shares.forEach((s, i) => c[i ? "lineTo" : "moveTo"](x(left + s * (right - left)), level - half(area(s))));
-    for (const s of shares.toReversed()) c.lineTo(x(left + s * (right - left)), level + half(area(s)));
-    c.closePath();
-    c.strokeStyle = c.fillStyle = fill;
-    c.setLineDash(dashed ? [5, 5] : []);
-    c.lineWidth = dashed ? 1 : 2.5;
-    if (!dashed) {
-      c.globalAlpha = 0.3;
-      c.fill();
-    }
-    c.globalAlpha = dashed ? 0.5 : 1;
-    c.stroke();
-    c.globalAlpha = 1;
-    c.setLineDash([]);
-  };
-  // Squeezed where the tongue or the lips are, over a little of the length so that it shows.
-  const open = (s) => {
-    const area = between(m.areas, s);
-    return m.at >= 0 && Math.abs(s - m.at) < 0.026 ? Math.min(area, m.most) : area;
-  };
-  if (nose && (noseAt !== undefined)) {
-    const branch = nose.branch * m.length;
-    const down = m.nose > 0;
-    passage((s) => between(nose.areas, s), branch, branch + nose.length * m.length, noseAt, down ? GREEN : ink, !down);
-    // The soft palate: a way between the two, as wide as it is open.
-    const top = middle - half(between(m.areas, nose.branch));
-    const wide = down ? 6 + 5 * m.nose : 6;
-    c.fillStyle = down ? GREEN : ink;
-    c.globalAlpha = down ? 0.3 : 0.15;
-    c.fillRect(x(branch) - wide / 2, noseAt + half(nose.areas[0]), wide, top - noseAt - half(nose.areas[0]));
-    c.globalAlpha = 1;
-    if (!down) c.fillRect(x(branch) - 9, top - 4, 18, 3);
-  }
-  passage(open, 0, m.length, middle, colour);
-  if (m.straw > 0) passage(() => 0.25, m.length, m.length + m.straw, middle, ORANGE);
-  if (ghost) passage((s) => between(ghost.areas, s), 0, ghost.length, middle, ink, true);
-  // Noise: a spray just past the narrow place.
-  if (m.hiss >= 0) {
-    c.fillStyle = ink;
-    for (let i = 0; i < 28; i++) {
-      const along = Math.random();
-      c.fillRect(x((m.hiss + 0.02 + 0.12 * along) * m.length), middle + (Math.random() - 0.5) * (6 + 30 * along), 2, 2);
-    }
-  }
-  if (m.pursed > 0) {
-    c.fillStyle = colour;
-    const gap = half(m.areas.at(-1)) * (1 - 0.5 * m.pursed);
-    for (const side of [-1, 1]) c.fillRect(x(m.length), middle + side * gap - (side < 0 ? 12 : 0), 6, 12);
-  }
-}
-
 /** In words, what a mouth is doing beyond its shape. */
 function doing(m, usual) {
   const place = m.at >= 0.99 ? "lips" : m.at >= 0.93 ? "teeth" : m.at >= 0.84 ? "ridge behind the teeth" : m.at >= 0.7 ? "hard palate" : "soft palate";
@@ -424,35 +360,98 @@ function doing(m, usual) {
   return said.join(", ");
 }
 
-/** A side view of a head with the tube bent to where it lies. A sketch, not anybody's anatomy. */
-function drawMouth(c, areas) {
-  const [throat, turn, roof] = [180, 55 * Math.PI, 180];
-  const length = throat + turn + roof;
-  const wall = (s) => {
-    if (s < throat) return [230, 390 - s, 1, 0];
-    if (s > throat + turn) return [340 + s - throat - turn, 100, 0, 1];
+/** A mouth that only has a shape. */
+const AT_REST = { at: -1, most: 0, hiss: -1, nose: 0, pursed: 0, straw: 0, length: 17.5 };
+
+/** The roof of the mouth and back of the throat, in the head's own units, for a tube of `cm`. */
+function wallOf(cm) {
+  const [turn, roof] = [55 * Math.PI, 180];
+  // 180 of throat for 17.5 cm. A shorter tube has its folds higher up.
+  const total = (cm / 17.5) * (180 + turn + roof);
+  const throat = total - turn - roof;
+  /** A point `s` along the wall and `d` from it into the tube. */
+  const point = (s, d = 0) => {
+    if (s < throat) return [230 + d, 210 + throat - s];
+    if (s > throat + turn) return [340 + s - throat - turn, 100 + d];
     const angle = Math.PI + (s - throat) / 110;
-    return [340 + 110 * Math.cos(angle), 210 + 110 * Math.sin(angle), -Math.cos(angle), -Math.sin(angle)];
+    return [340 + (110 - d) * Math.cos(angle), 210 + (110 - d) * Math.sin(angle)];
   };
-  const across = (s) => {
-    const at = (s / length) * (areas.length - 1);
-    const below = Math.min(areas.length - 2, Math.floor(at));
-    return 90 * Math.sqrt((areas[below] + (at - below) * (areas[below + 1] - areas[below])) / 8);
+  return { total, folds: 210 + throat, point };
+}
+
+const deep = (area) => 90 * Math.sqrt(area / 8);
+
+/**
+ * The way through the nose: from where it branches off, over the palate, to the nostrils. Shut,
+ * it is only outlined, with the soft palate across its mouth.
+ */
+function drawNose(c, nose, [x, y], open) {
+  const way = [[x, y], [x + 22, 72], [370, 52], [470, 52], [548, 72]];
+  const legs = way.slice(1).map((to, i) => Math.hypot(to[0] - way[i][0], to[1] - way[i][1]));
+  const whole = legs.reduce((a, b) => a + b);
+  const along = (share) => {
+    let left = share * whole;
+    let i = 0;
+    while (i < legs.length - 1 && left > legs[i]) left -= legs[i++];
+    return [0, 1].map((k) => way[i][k] + ((way[i + 1][k] - way[i][k]) * left) / legs[i]);
   };
-  const point = (s, d) => {
-    const [x, y, dx, dy] = wall(s);
-    return [x + dx * d, y + dy * d];
+  const side = (share, sign) => {
+    const [before, after] = [along(Math.max(0, share - 0.04)), along(Math.min(1, share + 0.04))];
+    const [dx, dy] = [after[0] - before[0], after[1] - before[1]];
+    const half = (sign * 26 * Math.sqrt(between(nose.areas, share) / 8)) / Math.hypot(dx, dy);
+    const at = along(share);
+    return [at[0] - dy * half, at[1] + dx * half];
+  };
+  const shares = [...Array(61).keys()].map((i) => i / 60);
+  c.beginPath();
+  shares.forEach((share, i) => c[i ? "lineTo" : "moveTo"](...side(share, -1)));
+  for (const share of shares.toReversed()) c.lineTo(...side(share, 1));
+  c.closePath();
+  c.save();
+  if (open > 0) {
+    c.strokeStyle = c.fillStyle = GREEN;
+    c.globalAlpha = 0.45;
+    c.fill();
+    c.globalAlpha = 1;
+    c.lineWidth = 2;
+  } else {
+    c.lineWidth = 1;
+    c.globalAlpha = 0.45;
+    c.setLineDash([5, 5]);
+  }
+  c.stroke();
+  c.restore();
+  if (open > 0) return;
+  c.lineWidth = 6;
+  c.beginPath();
+  c.moveTo(...side(0, -1));
+  c.lineTo(...side(0, 1));
+  c.stroke();
+}
+
+/**
+ * A side view of a head with the tube bent to where it lies. A sketch, not anybody's anatomy.
+ * `m` is how the mouth stands. `nose` adds the way through it, `lips` draws them, `ghost` dashes
+ * where the tongue would lie for another mouth, and `labels` names the parts.
+ */
+function drawMouth(c, m, { air = BLUE, nose, lips = false, ghost, labels = false } = {}) {
+  const skin = getComputedStyle(c.canvas).color;
+  const { total, folds, point } = wallOf(m.length);
+  const shares = [...Array(201).keys()].map((i) => i / 200);
+  // The tongue makes every narrow place but the one at the very end, which the lips make.
+  const across = (share) => {
+    const open = between(m.areas, share);
+    const tongued = m.at >= 0 && m.at < 0.975 && Math.abs(share - m.at) < 0.028;
+    return deep(tongued ? Math.min(open, m.most) : open);
   };
   const path = (points) => {
     c.beginPath();
     points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
   };
-  c.begin();
-  const skin = c.strokeStyle;
-  const steps = [...Array(101).keys()].map((i) => (i / 100) * length);
-  const fixed = steps.map((s) => point(s, 0));
-  const tongue = steps.map((s) => point(s, across(s)));
+  const fixed = shares.map((s) => point(s * total));
+  const tongue = shares.map((s) => point(s * total, across(s)));
   const lip = tongue.at(-1)[1];
+  c.strokeStyle = skin;
   c.globalAlpha = 0.35;
   c.lineWidth = 3;
   path([[470, 4], [505, 30], [575, 66], [530, 78], [536, 92], fixed.at(-1)]);
@@ -462,28 +461,68 @@ function drawMouth(c, areas) {
   path([[190, 416], [190, 250], [140, 180], [135, 90], [180, 4]]);
   c.stroke();
   c.fillStyle = "#d9548a";
-  c.globalAlpha = 0.35;
-  path([...tongue, [505, 280], [360, 305], [300, 390]]);
+  path([...tongue, [505, 280], [360, 305], [300, folds]]);
   c.fill();
-  c.fillStyle = BLUE;
+  c.fillStyle = air;
   c.globalAlpha = 0.45;
   path([...fixed, ...tongue.toReversed()]);
   c.fill();
   c.globalAlpha = 1;
-  c.strokeStyle = BLUE;
+  c.strokeStyle = air;
   path(fixed);
   c.stroke();
   path(tongue);
   c.stroke();
-  c.fillStyle = skin;
-  mark(c, "roof of the mouth", 390, 62);
-  mark(c, "tongue", 390, 250);
-  mark(c, "lips", 585, 112);
-  mark(c, "throat", 130, 290);
-  mark(c, "vocal folds", 265, 410);
+  if (ghost) {
+    const other = wallOf(ghost.length);
+    c.save();
+    c.strokeStyle = skin;
+    c.lineWidth = 2;
+    c.globalAlpha = 0.6;
+    c.setLineDash([6, 6]);
+    path(shares.map((s) => other.point(s * other.total, deep(between(ghost.areas, s)))));
+    c.stroke();
+    c.restore();
+  }
+  c.strokeStyle = skin;
+  if (nose) drawNose(c, nose, point(nose.branch * total), m.nose);
+  if (lips) {
+    const shut = m.at >= 0.975 ? Math.min(between(m.areas, 1), m.most) : between(m.areas, 1);
+    const out = 16 * m.pursed;
+    c.fillStyle = "#d9548a";
+    // The lower lip stands up from the jaw.
+    const below = 107 + deep(shut);
+    if (below < lip) c.fillRect(516, below, 14, lip - below);
+    for (const y of [93, 107 + deep(shut)]) {
+      c.beginPath();
+      c.ellipse(524 + out / 2, y, 11 + out / 2, 7, 0, 0, 2 * Math.PI);
+      c.fill();
+    }
+    if (m.straw > 0) {
+      c.fillStyle = ORANGE;
+      c.fillRect(528, 100 + deep(shut) / 2 - 4, 108, 8);
+    }
+  }
+  // Noise: a spray just past the narrow place.
+  if (m.hiss >= 0) {
+    c.fillStyle = skin;
+    for (let i = 0; i < 40; i++) {
+      const share = Math.min(1, m.hiss + 0.02 + 0.1 * Math.random());
+      const [x, y] = point(share * total, Math.random() * Math.max(6, across(share)));
+      c.fillRect(x, y, 3, 3);
+    }
+  }
   // Where the folds are.
   c.fillStyle = ORANGE;
-  c.fillRect(230, 388, Math.max(8, across(0)), 6);
+  c.fillRect(230, folds - 2, Math.max(8, across(0)), 6);
+  if (labels) {
+    c.fillStyle = skin;
+    mark(c, "roof of the mouth", 390, 62);
+    mark(c, "tongue", 390, 250);
+    mark(c, "lips", 585, 112);
+    mark(c, "throat", 130, 290);
+    mark(c, "vocal folds", 265, 410);
+  }
 }
 
 const KEYS = ["a", "w", "s", "e", "d", "f", "t", "g", "y", "h", "u", "j", "k", "o", "l", "p", ";"];
@@ -569,7 +608,8 @@ function tube(root, w) {
   side.canvas.className = "tube";
   const answer = figure(root, "What the tube lets through: its peaks are the resonances", 200);
   const draw = () => {
-    drawMouth(mouth, areas);
+    mouth.begin();
+    drawMouth(mouth, { ...AT_REST, areas }, { labels: true });
     side.begin();
     drawTube(side, areas, BLUE, { dots: true });
     drawResponse(answer, w, areas, length, ORANGE);
@@ -982,14 +1022,17 @@ function technique(root, w) {
   let who = take.who[0];
   const row = add(root, "div", { class: "row" });
   const buttons = add(root, "div", { class: "row" });
+  // The straw is sung by the choir's rule, but by one tube.
+  const five = take.choir && take.name !== "straw";
   const tubes = figure(
     root,
-    take.choir && take.name !== "straw"
-      ? "The tubes as they stand at this moment, folds left and lips right"
-      : "The tube as it stands at this moment, folds left and lips right; above it, the nose" +
-        (take.choir ? "." : ". Dashed: this singer's plain \"a\"."),
-    take.choir && take.name !== "straw" ? 280 : 210,
+    five
+      ? "Each singer's tube where it lies in the head, as it stands at this moment"
+      : "The tube where it lies in the head, as it stands at this moment: pink is tongue and lips, above is the nose" +
+          (take.choir ? "." : ". Dashed: the tongue for this singer's plain \"a\"."),
+    five ? 400 : 450,
   );
+  tubes.canvas.className = "mouth";
   const [numbers, count] = [floats(w, w.nose()), 8];
   const nose = { areas: [...numbers.subarray(0, count)], branch: numbers[count], length: numbers[count + 1] };
   const plain = (singer) => ({ areas: [...Array(8).keys()].map((i) => w.area(singer, 0, i)), length: w.tube_length(singer) });
@@ -998,26 +1041,30 @@ function technique(root, w) {
   const drawTubes = (seconds) => {
     const { width, height } = tubes.canvas;
     tubes.begin();
-    // A straw makes the whole much longer.
-    const cm = take.name === "straw" ? 32 : 21;
     const usual = take.choir ? undefined : plain(who);
-    const rest = { at: -1, most: 0, hiss: -1, nose: 0, pursed: 0, straw: 0 };
-    let now = usual && [{ ...rest, ...usual }];
+    let now = usual && [{ ...AT_REST, ...usual }];
     if (shown) {
       now = shown.mouths.map((all) => all[seconds == null ? all.length - 1 : Math.min(all.length - 1, Math.floor(seconds * 100))]);
     }
     if (!now) return mark(tubes, "Press a play button to see the tubes", width / 2, height / 2);
     if (now.length > 1) {
+      // Three heads above, two below.
+      const [cell, scale] = [width / 3, 0.45];
       now.forEach((m, i) => {
-        const row = height / now.length;
-        drawPassages(tubes, m, COLOURS[i], nose, { cm, middle: row * (i + 0.5), tall: row / 2 - 4 });
+        const [left, top] = [(i % 3) * cell + (i < 3 ? 0 : cell / 2), Math.floor(i / 3) * 200];
+        tubes.save();
+        tubes.translate(left - 125 * scale, top);
+        tubes.scale(scale, scale);
+        drawMouth(tubes, m, { air: COLOURS[i], nose, lips: true });
+        tubes.restore();
         tubes.fillStyle = getComputedStyle(tubes.canvas).color;
-        mark(tubes, SINGERS[i], width - 4, row * (i + 0.5) + 5, "right");
+        tubes.globalAlpha = 1;
+        mark(tubes, SINGERS[i], left + cell / 2, top + 195);
       });
       return;
     }
     const [m] = now;
-    drawPassages(tubes, m, BLUE, nose, { cm, middle: 142, tall: 52, noseAt: 46, ghost: usual });
+    drawMouth(tubes, m, { nose, lips: true, ghost: usual });
     tubes.fillStyle = getComputedStyle(tubes.canvas).color;
     mark(tubes, doing(m, usual?.length), 4, height - 6, "left");
     if (shown) mark(tubes, shown.name, width - 4, height - 6, "right");
